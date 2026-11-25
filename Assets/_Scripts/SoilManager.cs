@@ -46,9 +46,9 @@ public class SoilManager : MonoBehaviour
         Manager = this;
         DontDestroyOnLoad(Manager);
     }
-    public void ProgressFields()
+    public void ProgressFields(float hoursElapsed)
     {
-        Test.ReactToWeather();
+        Test.ReactToWeather(hoursElapsed);
         Test.PrintFieldData();
     }
 }

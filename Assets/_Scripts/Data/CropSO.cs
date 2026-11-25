@@ -22,6 +22,10 @@ public struct CropGrowthStage
 [CreateAssetMenu(fileName = "NewCrop", menuName = "Greenthumb/Crop Data")]
 public class CropSO : ScriptableObject
 {
+    [Header("Organic Matter")]
+    [Min(0f)] public float organicMatterInputPerHour = 0.001f;
+    [Min(0f)] public float fertilizerOrganicMatterInputPerHour;
+
     [Header("Identity & Visuals")]
     [SerializeField] private string cropName = "Wheat";
     [SerializeField] private GameObject cropPrefab;
