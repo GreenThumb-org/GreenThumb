@@ -10,6 +10,7 @@ public class Field
     public float PHValue;
     public float Organicmatter;
     public float Compaction;
+<<<<<<< HEAD
     public CropSO Crop;
 
     private float WaterLossFactor;
@@ -20,6 +21,12 @@ public class Field
     private float OrganicMatterDecompositionRate;
     private float PressureFactor;
     private float CompactionRegenerationRate;
+=======
+    
+    private float WaterLossFactor;
+    private float WaterIntakeFactor;
+    private float WaterIntakeThreshhold;
+>>>>>>> a576ff73eecf9756fa12abdd664987d52a63f1f0
     public Field(SoilManager.SoilTypes cSoilType, float cMoisture, float cNitrogen, float cPhosphorus, float cPotasium, float cPHValue, float cOrganicmatter, float cCompaction)
     {
         this.SoilType = cSoilType;
@@ -37,6 +44,7 @@ public class Field
                 this.WaterLossFactor = 0.9f;
                 this.WaterIntakeFactor = 0.95f;
                 this.WaterIntakeThreshhold = 25f;
+<<<<<<< HEAD
                 this.SoilOrganicMatterFactor = 0.75f;
                 this.SoilNutrientLeachingFactor = 0.8f;
                 this.OrganicMatterDecompositionRate = 0.001f;
@@ -58,11 +66,22 @@ public class Field
             case SoilManager.SoilTypes.Clay:
                 this.SoilOrganicMatterFactor = 0.8f;
                 this.SoilNutrientLeachingFactor = 0.2f;
+=======
+            break;
+            case SoilManager.SoilTypes.SandyLoam:
+            break;
+            case SoilManager.SoilTypes.Loam:
+            break;
+            case SoilManager.SoilTypes.ClayLoam:
+            break;
+            case SoilManager.SoilTypes.Clay:
+>>>>>>> a576ff73eecf9756fa12abdd664987d52a63f1f0
             break;
             default:
                 this.WaterLossFactor = 0.5f;
                 this.WaterIntakeFactor = 0.5f;
                 this.WaterIntakeThreshhold = 20f;
+<<<<<<< HEAD
                 this.SoilOrganicMatterFactor = 0.85f;
                 this.SoilNutrientLeachingFactor = 0.4f;
             break;
@@ -77,6 +96,14 @@ public class Field
         CalculateNitrogen(hoursElapsed);
         CalculatePhosphorus(hoursElapsed);
         CalculatePotassium(hoursElapsed);
+=======
+            break;
+        }
+    }
+    public void ReactToWeather()
+    {
+        CalculateMoisture();
+>>>>>>> a576ff73eecf9756fa12abdd664987d52a63f1f0
     }
     private void CalculateMoisture()
     {
@@ -101,6 +128,7 @@ public class Field
             this.Moisture = this.Moisture * Waterlost;
         }
     }
+<<<<<<< HEAD
     private void CalculateOrganicMatter(float hoursElapsed)
     {
         WeatherDataPoint weather = WeatherDataManager.Manager.CurrentDataPoint;
@@ -190,6 +218,8 @@ public class Field
 
         this.Potasium = Mathf.Max(0f, currentNutrient + input - plantConsumption - leaching);
     }
+=======
+>>>>>>> a576ff73eecf9756fa12abdd664987d52a63f1f0
     public void PrintFieldData()
     {
         Debug.Log("SoilType: " + SoilType);

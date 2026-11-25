@@ -37,7 +37,27 @@ public class TimeManager : MonoBehaviour
 
         while (true)
         {
+<<<<<<< HEAD
             if (IsPaused)
+=======
+            if (!IsPaused)
+            {
+                if(TimeCounter >= WeatherDataManager.Manager.WeatherDataPoints.Length)
+                {
+                    yield break;
+                }else {TimeCounter++;}
+                if(TimeStepCounter >= TimeProgressionUnit)
+                {
+                    WeatherDataManager.Manager.CurrentDataPoint = WeatherDataManager.Manager.WeatherDataPoints[TimeCounter];
+                    // WeatherDataManager.Manager.PrintCurrentDataPoint();
+                    SoilManager.Manager.ProgressFields();
+                    TimeStepCounter = 0;
+                }
+                TimeStepCounter += TimeProgessionSpeed;
+                yield return new WaitForSeconds(1f);
+            }
+            else
+>>>>>>> a576ff73eecf9756fa12abdd664987d52a63f1f0
             {
                 yield return null;
                 continue;
