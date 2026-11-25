@@ -16,6 +16,7 @@ public class Field
     private float WaterIntakeFactor;
     private float WaterIntakeThreshhold;
     private float SoilOrganicMatterFactor;
+    private float SoilNutrientLeachingFactor;
     private float OrganicMatterDecompositionRate;
     private float PressureFactor;
     private float CompactionRegenerationRate;
@@ -37,27 +38,33 @@ public class Field
                 this.WaterIntakeFactor = 0.95f;
                 this.WaterIntakeThreshhold = 25f;
                 this.SoilOrganicMatterFactor = 0.75f;
+                this.SoilNutrientLeachingFactor = 0.8f;
                 this.OrganicMatterDecompositionRate = 0.001f;
                 this.PressureFactor = 0.01f;
                 this.CompactionRegenerationRate = 0.0001f;
             break;
             case SoilManager.SoilTypes.SandyLoam:
                 this.SoilOrganicMatterFactor = 0.9f;
+                this.SoilNutrientLeachingFactor = 0.6f;
             break;
             case SoilManager.SoilTypes.Loam:
                 this.SoilOrganicMatterFactor = 1f;
+                this.SoilNutrientLeachingFactor = 0.4f;
             break;
             case SoilManager.SoilTypes.ClayLoam:
                 this.SoilOrganicMatterFactor = 0.9f;
+                this.SoilNutrientLeachingFactor = 0.3f;
             break;
             case SoilManager.SoilTypes.Clay:
                 this.SoilOrganicMatterFactor = 0.8f;
+                this.SoilNutrientLeachingFactor = 0.2f;
             break;
             default:
                 this.WaterLossFactor = 0.5f;
                 this.WaterIntakeFactor = 0.5f;
                 this.WaterIntakeThreshhold = 20f;
                 this.SoilOrganicMatterFactor = 0.85f;
+                this.SoilNutrientLeachingFactor = 0.4f;
             break;
         }
     }
@@ -67,6 +74,9 @@ public class Field
         CalculateOrganicMatter(hoursElapsed);
         CalculatePH(hoursElapsed);
         CalculateCompaction(hoursElapsed);
+        CalculateNitrogen(hoursElapsed);
+        CalculatePhosphorus(hoursElapsed);
+        CalculatePotassium(hoursElapsed);
     }
     private void CalculateMoisture()
     {
@@ -143,6 +153,42 @@ public class Field
             - Mathf.Max(0f, this.CompactionRegenerationRate);
 
         this.Compaction = Mathf.Max(0f, this.Compaction + compactionChange * timeStep);
+    }
+    private void CalculateNitrogen(float hoursElapsed)
+    {
+        const float nitrogenLeachingPerMillimeter = 0.01f;
+        float timeStep = Mathf.Max(0f, hoursElapsed);
+        float precipitation = Mathf.Max(0f, WeatherDataManager.Manager.CurrentDataPoint.precipitation);
+        float currentNutrient = Mathf.Max(0f, this.Nitrogen);
+        float input = this.Crop != null ? Mathf.Max(0f, this.Crop.nitrogenInputPerHour) * timeStep : 0f;
+        float plantConsumption = this.Crop != null ? Mathf.Max(0f, this.Crop.NitrogenConsumptionPerHour) * timeStep : 0f;
+        float leaching = Mathf.Min(currentNutrient, precipitation * nitrogenLeachingPerMillimeter * this.SoilNutrientLeachingFactor);
+
+        this.Nitrogen = Mathf.Max(0f, currentNutrient + input - plantConsumption - leaching);
+    }
+    private void CalculatePhosphorus(float hoursElapsed)
+    {
+        const float phosphorusLeachingPerMillimeter = 0.002f;
+        float timeStep = Mathf.Max(0f, hoursElapsed);
+        float precipitation = Mathf.Max(0f, WeatherDataManager.Manager.CurrentDataPoint.precipitation);
+        float currentNutrient = Mathf.Max(0f, this.Phosphorus);
+        float input = this.Crop != null ? Mathf.Max(0f, this.Crop.phosphorusInputPerHour) * timeStep : 0f;
+        float plantConsumption = this.Crop != null ? Mathf.Max(0f, this.Crop.phosphorusConsumptionPerHour) * timeStep : 0f;
+        float leaching = Mathf.Min(currentNutrient, precipitation * phosphorusLeachingPerMillimeter * this.SoilNutrientLeachingFactor);
+
+        this.Phosphorus = Mathf.Max(0f, currentNutrient + input - plantConsumption - leaching);
+    }
+    private void CalculatePotassium(float hoursElapsed)
+    {
+        const float potassiumLeachingPerMillimeter = 0.008f;
+        float timeStep = Mathf.Max(0f, hoursElapsed);
+        float precipitation = Mathf.Max(0f, WeatherDataManager.Manager.CurrentDataPoint.precipitation);
+        float currentNutrient = Mathf.Max(0f, this.Potasium);
+        float input = this.Crop != null ? Mathf.Max(0f, this.Crop.potassiumInputPerHour) * timeStep : 0f;
+        float plantConsumption = this.Crop != null ? Mathf.Max(0f, this.Crop.potassiumConsumptionPerHour) * timeStep : 0f;
+        float leaching = Mathf.Min(currentNutrient, precipitation * potassiumLeachingPerMillimeter * this.SoilNutrientLeachingFactor);
+
+        this.Potasium = Mathf.Max(0f, currentNutrient + input - plantConsumption - leaching);
     }
     public void PrintFieldData()
     {
