@@ -1,6 +1,5 @@
 using System.Collections;
-using System.Runtime.CompilerServices;
-using UnityEditor.EditorTools;
+using System.Globalization;
 using UnityEngine;
 
 public class TimeManager : MonoBehaviour
@@ -30,6 +29,11 @@ public class TimeManager : MonoBehaviour
     {
         int TimeCounter = 0;
         float TimeStepCounter = 0;
+        if (TimeProgessionSpeed <= 0f || TimeProgressionUnit <= 0f)
+        {
+            Debug.LogError("Time progression speed and unit must be greater than zero.");
+            yield break;
+        }
 
         while (true)
         {
@@ -42,7 +46,8 @@ public class TimeManager : MonoBehaviour
                 if(TimeStepCounter >= TimeProgressionUnit)
                 {
                     WeatherDataManager.Manager.CurrentDataPoint = WeatherDataManager.Manager.WeatherDataPoints[TimeCounter];
-                    WeatherDataManager.Manager.PrintCurrentDataPoint();
+                    // WeatherDataManager.Manager.PrintCurrentDataPoint();
+                    SoilManager.Manager.ProgressFields();
                     TimeStepCounter = 0;
                 }
                 TimeStepCounter += TimeProgessionSpeed;
@@ -51,8 +56,52 @@ public class TimeManager : MonoBehaviour
             else
             {
                 yield return null;
+                continue;
             }
+
+            TimeStepCounter += TimeProgessionSpeed;
+            if (TimeStepCounter >= TimeProgressionUnit)
+            {
+                TimeStepCounter -= TimeProgressionUnit;
+                int nextTimeCounter = TimeCounter + 1;
+                if (nextTimeCounter >= WeatherDataManager.Manager.WeatherDataPoints.Length)
+                {
+                    yield break;
+                }
+
+                WeatherDataPoint previousDataPoint = WeatherDataManager.Manager.WeatherDataPoints[TimeCounter];
+                WeatherDataPoint nextDataPoint = WeatherDataManager.Manager.WeatherDataPoints[nextTimeCounter];
+                if (!TryGetHoursElapsed(previousDataPoint, nextDataPoint, out float hoursElapsed))
+                    yield break;
+
+                TimeCounter = nextTimeCounter;
+                WeatherDataManager.Manager.CurrentDataPoint = nextDataPoint;
+                SoilManager.Manager.ProgressFields();
+            }
+
+            yield return new WaitForSeconds(1f);
         }
+    }
+
+    private bool TryGetHoursElapsed(WeatherDataPoint previousDataPoint, WeatherDataPoint nextDataPoint, out float hoursElapsed)
+    {
+        hoursElapsed = 0f;
+        const string timeFormat = "yyyy-MM-dd HH:mm";
+        if (!System.DateTime.TryParseExact(previousDataPoint.time, timeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out System.DateTime previousTime) ||
+            !System.DateTime.TryParseExact(nextDataPoint.time, timeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out System.DateTime nextTime))
+        {
+            Debug.LogError("Weather data contains an invalid timestamp; time progression stopped.");
+            return false;
+        }
+
+        hoursElapsed = (float)(nextTime - previousTime).TotalHours;
+        if (hoursElapsed <= 0f)
+        {
+            Debug.LogError("Weather data timestamps must be in ascending order; time progression stopped.");
+            return false;
+        }
+
+        return true;
     }
     public void StopTime()
     {
