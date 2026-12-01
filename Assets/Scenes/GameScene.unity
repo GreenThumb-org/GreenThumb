@@ -3467,7 +3467,11 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2196157506499011008, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
       propertyPath: m_Name
-      value: HotBarSlot (2)
+      value: HotBarSlot_2
+      objectReference: {fileID: 0}
+    - target: {fileID: 2196157506499011008, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
+      propertyPath: m_TagString
+      value: HotBarSlot
       objectReference: {fileID: 0}
     - target: {fileID: 4238482849624960024, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
       propertyPath: m_Pivot.x
@@ -4303,7 +4307,11 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2196157506499011008, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
       propertyPath: m_Name
-      value: HotBarSlot (8)
+      value: HotBarSlot_8
+      objectReference: {fileID: 0}
+    - target: {fileID: 2196157506499011008, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
+      propertyPath: m_TagString
+      value: HotBarSlot
       objectReference: {fileID: 0}
     - target: {fileID: 4238482849624960024, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
       propertyPath: m_Pivot.x
@@ -6030,7 +6038,11 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2196157506499011008, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
       propertyPath: m_Name
-      value: HotBarSlot (1)
+      value: HotBarSlot_1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2196157506499011008, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
+      propertyPath: m_TagString
+      value: HotBarSlot
       objectReference: {fileID: 0}
     - target: {fileID: 4238482849624960024, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
       propertyPath: m_Pivot.x
@@ -7394,7 +7406,11 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2196157506499011008, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
       propertyPath: m_Name
-      value: HotBarSlot (5)
+      value: HotBarSlot_5
+      objectReference: {fileID: 0}
+    - target: {fileID: 2196157506499011008, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
+      propertyPath: m_TagString
+      value: HotBarSlot
       objectReference: {fileID: 0}
     - target: {fileID: 4238482849624960024, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
       propertyPath: m_Pivot.x
@@ -8311,7 +8327,11 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2196157506499011008, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
       propertyPath: m_Name
-      value: HotBarSlot (4)
+      value: HotBarSlot_4
+      objectReference: {fileID: 0}
+    - target: {fileID: 2196157506499011008, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
+      propertyPath: m_TagString
+      value: HotBarSlot
       objectReference: {fileID: 0}
     - target: {fileID: 4238482849624960024, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
       propertyPath: m_Pivot.x
@@ -8640,7 +8660,11 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2196157506499011008, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
       propertyPath: m_Name
-      value: HotBarSlot (9)
+      value: HotBarSlot_9
+      objectReference: {fileID: 0}
+    - target: {fileID: 2196157506499011008, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
+      propertyPath: m_TagString
+      value: HotBarSlot
       objectReference: {fileID: 0}
     - target: {fileID: 4238482849624960024, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
       propertyPath: m_Pivot.x
@@ -9860,7 +9884,11 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2196157506499011008, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
       propertyPath: m_Name
-      value: HotBarSlot (6)
+      value: HotBarSlot_6
+      objectReference: {fileID: 0}
+    - target: {fileID: 2196157506499011008, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
+      propertyPath: m_TagString
+      value: HotBarSlot
       objectReference: {fileID: 0}
     - target: {fileID: 4238482849624960024, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
       propertyPath: m_Pivot.x
@@ -10875,7 +10903,11 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2196157506499011008, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
       propertyPath: m_Name
-      value: HotBarSlot (3)
+      value: HotBarSlot_3
+      objectReference: {fileID: 0}
+    - target: {fileID: 2196157506499011008, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
+      propertyPath: m_TagString
+      value: HotBarSlot
       objectReference: {fileID: 0}
     - target: {fileID: 4238482849624960024, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
       propertyPath: m_Pivot.x
@@ -12251,6 +12283,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 47580d214375c0148ad57146997d9f13, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HotbarManager
+  HotbarSprites:
+  - {fileID: 8777233699248474000, guid: deda6c4ae144fbb48a066fc78ae518c7, type: 3}
+  - {fileID: 6999062879630366838, guid: 839d7825cadf4db41910e955907eb58a, type: 3}
+  - {fileID: 6497910001004034614, guid: 6cef6e7f324e12d4087a07a43da3eaae, type: 3}
+  - {fileID: 21300000, guid: 6693ec66c839cd142873985e3bc7a989, type: 3}
+  - {fileID: 21300000, guid: 6693ec66c839cd142873985e3bc7a989, type: 3}
+  - {fileID: 21300000, guid: 6693ec66c839cd142873985e3bc7a989, type: 3}
+  - {fileID: 21300000, guid: 6693ec66c839cd142873985e3bc7a989, type: 3}
+  - {fileID: 21300000, guid: 6693ec66c839cd142873985e3bc7a989, type: 3}
+  - {fileID: 21300000, guid: 6693ec66c839cd142873985e3bc7a989, type: 3}
+  - {fileID: 21300000, guid: 6693ec66c839cd142873985e3bc7a989, type: 3}
   excludedHotbarSlots: []
   defaultSlotIndex: 0
   itemHoldPoint: {fileID: 1981145205}
@@ -12300,7 +12343,11 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2196157506499011008, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
       propertyPath: m_Name
-      value: HotBarSlot (7)
+      value: HotBarSlot_7
+      objectReference: {fileID: 0}
+    - target: {fileID: 2196157506499011008, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
+      propertyPath: m_TagString
+      value: HotBarSlot
       objectReference: {fileID: 0}
     - target: {fileID: 4238482849624960024, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
       propertyPath: m_Pivot.x
@@ -12567,6 +12614,10 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2196157506499011008, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
       propertyPath: m_Name
+      value: HotBarSlot_0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2196157506499011008, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
+      propertyPath: m_TagString
       value: HotBarSlot
       objectReference: {fileID: 0}
     - target: {fileID: 4238482849624960024, guid: 60020554ddb309442b5837fd3bef90e2, type: 3}
