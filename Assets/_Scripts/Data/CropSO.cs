@@ -22,6 +22,10 @@ public struct CropGrowthStage
 [CreateAssetMenu(fileName = "NewCrop", menuName = "Greenthumb/Crop Data")]
 public class CropSO : ScriptableObject
 {
+    [Header("Organic Matter")]
+    [Min(0f)] public float organicMatterInputPerHour = 0.001f;
+    [Min(0f)] public float fertilizerOrganicMatterInputPerHour;
+
     [Header("Identity & Visuals")]
     [SerializeField] private string cropName = "Wheat";
     [SerializeField] private GameObject cropPrefab;
@@ -40,6 +44,13 @@ public class CropSO : ScriptableObject
     [Header("Resource Consumption (Base / Hour)")]
     [SerializeField] private float waterConsumptionPerHour = 0.20f;
     [SerializeField] private float nitrogenConsumptionPerHour = 0.25f;
+    [Min(0f)] public float phosphorusConsumptionPerHour;
+    [Min(0f)] public float potassiumConsumptionPerHour;
+
+    [Header("Nutrient Input (Fertilizer / Hour)")]
+    [Min(0f)] public float nitrogenInputPerHour;
+    [Min(0f)] public float phosphorusInputPerHour;
+    [Min(0f)] public float potassiumInputPerHour;
 
     [Header("Stress Thresholds & Yield")]
     [SerializeField] private string climateType = "Temperate";
