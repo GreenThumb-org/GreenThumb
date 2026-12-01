@@ -37,9 +37,6 @@ public class TimeManager : MonoBehaviour
 
         while (true)
         {
-<<<<<<< HEAD
-            if (IsPaused)
-=======
             if (!IsPaused)
             {
                 if(TimeCounter >= WeatherDataManager.Manager.WeatherDataPoints.Length)
@@ -57,7 +54,6 @@ public class TimeManager : MonoBehaviour
                 yield return new WaitForSeconds(1f);
             }
             else
->>>>>>> a576ff73eecf9756fa12abdd664987d52a63f1f0
             {
                 yield return null;
                 continue;
@@ -80,7 +76,7 @@ public class TimeManager : MonoBehaviour
 
                 TimeCounter = nextTimeCounter;
                 WeatherDataManager.Manager.CurrentDataPoint = nextDataPoint;
-                SoilManager.Manager.ProgressFields(hoursElapsed);
+                SoilManager.Manager.ProgressFields();
             }
 
             yield return new WaitForSeconds(1f);
