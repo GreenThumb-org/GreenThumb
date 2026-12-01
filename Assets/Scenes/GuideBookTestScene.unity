@@ -7606,6 +7606,10 @@ MonoBehaviour:
   soilStatsText: {fileID: 1661290346}
   weatherStatsText: {fileID: 28510690}
   warningText: {fileID: 850892702}
+  excludedCrops: []
+  cropRequirementsText: {fileID: 0}
+  cropDropdown: {fileID: 0}
+  plantButton: {fileID: 0}
 --- !u!1 &1477011165
 GameObject:
   m_ObjectHideFlags: 0
