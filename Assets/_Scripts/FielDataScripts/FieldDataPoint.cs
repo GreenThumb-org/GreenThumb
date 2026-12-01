@@ -193,7 +193,7 @@ public class Field
 
         this.Potasium = Mathf.Max(0f, currentNutrient + input - plantConsumption - leaching);
     }
-
+    
     public void PrintFieldData()
     {
         Debug.Log("SoilType: " + SoilType);
