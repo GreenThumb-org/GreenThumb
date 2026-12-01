@@ -32,6 +32,24 @@ MonoBehaviour:
       isFolder: 0
       isAsset: 1
       _id: 1057125715
+    - globalId:
+        globalObjectIdString: GlobalObjectId_V1-1-8e96211d52859cb429fd5daebb90efe6-102900000-0
+      _typeString: UnityEditor.DefaultAsset, UnityEditor.CoreModule, Version=0.0.0.0,
+        Culture=neutral, PublicKeyToken=null
+      _obj: {fileID: 102900000, guid: 8e96211d52859cb429fd5daebb90efe6, type: 3}
+      isSceneGameObject: 0
+      isFolder: 0
+      isAsset: 1
+      _id: 1059943359
+    - globalId:
+        globalObjectIdString: GlobalObjectId_V1-3-2c29572ee2cfe5743aa2ad3288c5e26f-2100000-0
+      _typeString: UnityEngine.Material, UnityEngine.CoreModule, Version=0.0.0.0,
+        Culture=neutral, PublicKeyToken=null
+      _obj: {fileID: 2100000, guid: 2c29572ee2cfe5743aa2ad3288c5e26f, type: 2}
+      isSceneGameObject: 0
+      isFolder: 0
+      isAsset: 1
+      _id: 1056724866
     name: Page 1
     _id: 1028833954
   - items: []
