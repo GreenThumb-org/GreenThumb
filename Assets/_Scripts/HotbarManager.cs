@@ -1,12 +1,19 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using Unity.VisualScripting;
 using UnityEngine;
+using UnityEngine.UI;
+
+
 
 public class HotbarManager : MonoBehaviour
 {
     public static HotbarManager Instance { get; private set; }
     public static Action<int, HotbarItemSO> OnSlotChanged;
-
+    [Header("Hotbar Icons")]
+    [SerializeField]
+    private List<Sprite> HotbarSprites = new List<Sprite>();
     [Header("Hotbar Configuration")]
     private List<HotbarItemSO> availableHotbarSlots = new List<HotbarItemSO>();
     [SerializeField] private List<HotbarItemSO> excludedHotbarSlots = new List<HotbarItemSO>();
@@ -38,6 +45,7 @@ public class HotbarManager : MonoBehaviour
         Instance = this;
 
         LoadDataFromResources();
+        LoadIconsIntoHotbar();
     }
 
     private void LoadDataFromResources()
@@ -50,6 +58,25 @@ public class HotbarManager : MonoBehaviour
                 continue;
 
             availableHotbarSlots.Add(c);
+        }
+    }
+    private void LoadIconsIntoHotbar()
+    {
+        GameObject[] HotbarSlots = GameObject.FindGameObjectsWithTag("HotBarSlot")
+        .OrderBy(go => int.Parse(go.name.Split('_')[1]))
+        .ToArray();
+        int count = Mathf.Min(HotbarSprites.Count, HotbarSlots.Length);
+
+        for (int i = 0; i < count; i++)
+        {
+            if (HotbarSlots[i] != null)
+            {
+                Image img = HotbarSlots[i].GetComponent<Image>();
+                if (img != null)
+                {
+                    img.sprite = HotbarSprites[i];
+                }
+            }
         }
     }
 
