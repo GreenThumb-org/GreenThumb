@@ -29,6 +29,19 @@ public class FieldData : MonoBehaviour, IInteractable
     [SerializeField] private float irrigationDuration = 1.0f;
     [SerializeField] private float irrigationAmount = 20f;
 
+    [Header("Soil Chemistry & Structure")]
+    [SerializeField] private float phosphorusMgKg = 30f;
+    [SerializeField] private float potassiumMgKg = 140f;
+    [SerializeField] private float pHValue = 6.8f;
+    [SerializeField] private float organicMatterPercent = 3.2f;
+    [SerializeField] private float compactionGCm3 = 1.35f;
+
+    public float Phosphorus => phosphorusMgKg;
+    public float Potassium => potassiumMgKg;
+    public float PHValue => pHValue;
+    public float OrganicMatter => organicMatterPercent;
+    public float Compaction => compactionGCm3;
+
     private CropSO activeCrop;
     private float growthProgressPercent;
     private BoxCollider fieldCollider;
@@ -126,6 +139,9 @@ public class FieldData : MonoBehaviour, IInteractable
 
         if (equippedItem.ToolType == ToolType.WateringCan && soilMoisturePercent < 98f)
             return irrigationDuration;
+
+        if (equippedItem.ToolType == ToolType.SoilTester && SoilSamplingManager.Instance != null)
+            return SoilSamplingManager.Instance.GetInteractionDuration(this, PlayerInteraction.CurrentAimPoint);
 
         return 0f;
     }
@@ -230,9 +246,10 @@ public class FieldData : MonoBehaviour, IInteractable
         {
             case ToolType.Spade:
                 return !HasActiveCrop && !isPrepared;
-            case ToolType.SoilTester:
             case ToolType.WateringCan:
                 return soilMoisturePercent < 98f;
+            case ToolType.SoilTester:
+                return SoilSamplingManager.Instance != null && SoilSamplingManager.Instance.CanInteractWithField(this, PlayerInteraction.CurrentAimPoint);
             case ToolType.FertilizerSpreader:
             case ToolType.HandHoe:
                 return true;
@@ -269,6 +286,9 @@ public class FieldData : MonoBehaviour, IInteractable
 
             return $"[Hold LMB] Irrigate {fieldName} ({soilMoisturePercent:F0}%)\n{inspectHint}";
         }
+
+        if (equippedItem.ToolType == ToolType.SoilTester && SoilSamplingManager.Instance != null)
+            return $"{SoilSamplingManager.Instance.GetFieldPrompt(this, PlayerInteraction.CurrentAimPoint)}\n{inspectHint}";
 
         if (equippedItem.ToolType == ToolType.SeedPacket && !HasActiveCrop && !isPrepared)
             return $"Prepare soil with Spade first\n{inspectHint}";
@@ -316,6 +336,8 @@ public class FieldData : MonoBehaviour, IInteractable
             TryPrepareField();
         else if (context.EquippedItem.ToolType == ToolType.WateringCan)
             TryIrrigate();
+        else if (context.EquippedItem.ToolType == ToolType.SoilTester && SoilSamplingManager.Instance != null)
+            SoilSamplingManager.Instance.HandleFieldSampleInteraction(this, context.HitPoint);
         else if (context.EquippedItem.ToolType == ToolType.SeedPacket && context.EquippedItem.IsSeed)
             TryPlantCrop(context.EquippedItem.AssociatedCrop);
     }

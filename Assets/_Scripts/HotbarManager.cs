@@ -26,6 +26,7 @@ public class HotbarManager : MonoBehaviour
     private GameObject currentEquippedObject;
     private bool isInputBlocked;
 
+    public HotbarItemSO GetItemAt(int index) => IsValidSlot(index) ? availableHotbarSlots[index] : null;
     public int CurrentSlotIndex => currentSlotIndex;
     public int SlotCount => availableHotbarSlots.Count;
     public HotbarItemSO EquippedItem => IsValidSlot(currentSlotIndex) ? availableHotbarSlots[currentSlotIndex] : null;

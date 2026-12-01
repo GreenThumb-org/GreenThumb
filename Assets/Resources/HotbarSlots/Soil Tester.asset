@@ -15,6 +15,6 @@ MonoBehaviour:
   itemName: Soil Tester
   toolType: 2
   heldPrefab: {fileID: 0}
-  icon: {fileID: 0}
+  icon: {fileID: 8777233699248474000, guid: deda6c4ae144fbb48a066fc78ae518c7, type: 3}
   associatedCrop: {fileID: 0}
   operationDescription: test soil or smt
