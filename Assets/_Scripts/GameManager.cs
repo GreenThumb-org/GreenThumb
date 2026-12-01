@@ -16,7 +16,7 @@ public class GameManager : MonoBehaviour
     {
         if (Input.GetKeyDown(KeyCode.F))
         {
-            TimeManager.Manager.ToggleTimeStop();
+            TimeManager.Instance.ToggleTimeStop();
         }
     }
 }

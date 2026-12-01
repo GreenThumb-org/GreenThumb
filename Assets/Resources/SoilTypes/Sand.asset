@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ff755859ea129e9429687c9361b96265, type: 3}
+  m_Name: Sand
+  m_EditorClassIdentifier: Assembly-CSharp::SoilTypeSO
+  soilName: Sand
+  soilType: 2001
+  waterIntakeFactor: 0.95
+  waterIntakeThreshold: 25
+  waterLossFactor: 0.9
+  fieldCapacityPercent: 35
+  drainageRatePerHour: 8
+  evaporationMultiplier: 1.35
+  soilOrganicMatterFactor: 0.75
+  soilNutrientLeachingFactor: 0.8
+  organicMatterDecompositionRate: 0.001
+  pressureFactor: 0.01
+  compactionRegenerationRate: 0.0001

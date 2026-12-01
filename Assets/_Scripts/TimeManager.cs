@@ -4,79 +4,76 @@ using UnityEngine;
 
 public class TimeManager : MonoBehaviour
 {
-    
-    [SerializeField]
+    public static TimeManager Instance { get; private set; }
+
     [Tooltip("Time intervals add up when reaching 1 they move to the next data Point")]
-    private float TimeProgessionSpeed = 0.1f;
-    [SerializeField]
+    [SerializeField] private float TimeProgessionSpeed = 0.1f;
+
     [Tooltip("The number which has to be reached to get to the next data point")]
-    private float TimeProgressionUnit = 1f;
-    public static TimeManager Manager;
-    [SerializeField]
+    [SerializeField] private float TimeProgressionUnit = 1f;
+
     [Tooltip("When False The game Time is running when true it is stopped")]
-    public bool IsPaused;
+    [SerializeField] public bool IsPaused;
+
+    private Coroutine timeCoroutine;
+
     private void Awake()
     {
-        if(Manager != null && Manager != this)
+        if (Instance != null && Instance != this)
         {
-            Destroy(this);
+            Destroy(gameObject);
+            return;
         }
-        Manager = this;
-        DontDestroyOnLoad(Manager);
+
+        Instance = this;
+        DontDestroyOnLoad(gameObject);
     }
 
     public IEnumerator StartTime()
     {
-        int TimeCounter = 0;
-        float TimeStepCounter = 0;
+        int timeCounter = 0;
+        float timeStepCounter = 0f;
+
         if (TimeProgessionSpeed <= 0f || TimeProgressionUnit <= 0f)
         {
             Debug.LogError("Time progression speed and unit must be greater than zero.");
             yield break;
         }
 
+        if (WeatherDataManager.Manager == null || WeatherDataManager.Manager.WeatherDataPoints == null || WeatherDataManager.Manager.WeatherDataPoints.Length == 0)
+            yield break;
+
+        WeatherDataManager.Manager.CurrentDataPoint = WeatherDataManager.Manager.WeatherDataPoints[0];
+
         while (true)
         {
-            if (!IsPaused)
-            {
-                if(TimeCounter >= WeatherDataManager.Manager.WeatherDataPoints.Length)
-                {
-                    yield break;
-                }else {TimeCounter++;}
-                if(TimeStepCounter >= TimeProgressionUnit)
-                {
-                    WeatherDataManager.Manager.CurrentDataPoint = WeatherDataManager.Manager.WeatherDataPoints[TimeCounter];
-                    // WeatherDataManager.Manager.PrintCurrentDataPoint();
-                    SoilManager.Manager.ProgressFields();
-                    TimeStepCounter = 0;
-                }
-                TimeStepCounter += TimeProgessionSpeed;
-                yield return new WaitForSeconds(1f);
-            }
-            else
+            if (IsPaused)
             {
                 yield return null;
                 continue;
             }
 
-            TimeStepCounter += TimeProgessionSpeed;
-            if (TimeStepCounter >= TimeProgressionUnit)
-            {
-                TimeStepCounter -= TimeProgressionUnit;
-                int nextTimeCounter = TimeCounter + 1;
-                if (nextTimeCounter >= WeatherDataManager.Manager.WeatherDataPoints.Length)
-                {
-                    yield break;
-                }
+            timeStepCounter += TimeProgessionSpeed;
 
-                WeatherDataPoint previousDataPoint = WeatherDataManager.Manager.WeatherDataPoints[TimeCounter];
+            if (timeStepCounter >= TimeProgressionUnit)
+            {
+                timeStepCounter -= TimeProgressionUnit;
+                int nextTimeCounter = timeCounter + 1;
+
+                if (nextTimeCounter >= WeatherDataManager.Manager.WeatherDataPoints.Length)
+                    yield break;
+
+                WeatherDataPoint previousDataPoint = WeatherDataManager.Manager.WeatherDataPoints[timeCounter];
                 WeatherDataPoint nextDataPoint = WeatherDataManager.Manager.WeatherDataPoints[nextTimeCounter];
+
                 if (!TryGetHoursElapsed(previousDataPoint, nextDataPoint, out float hoursElapsed))
                     yield break;
 
-                TimeCounter = nextTimeCounter;
+                timeCounter = nextTimeCounter;
                 WeatherDataManager.Manager.CurrentDataPoint = nextDataPoint;
-                SoilManager.Manager.ProgressFields();
+
+                if (FieldManager.Instance != null)
+                    FieldManager.Instance.SimulateAllFields(nextDataPoint, hoursElapsed);
             }
 
             yield return new WaitForSeconds(1f);
@@ -103,20 +100,30 @@ public class TimeManager : MonoBehaviour
 
         return true;
     }
-    public void StopTime()
-    {
-        StopCoroutine(StartTime());
-    }
+
     public void ToggleTimeStop()
     {
         IsPaused = !IsPaused;
         if (IsPaused)
-        {
             Debug.Log("Paused");
-        }
         else
-        {
             Debug.Log("Unpaused");
+    }
+
+    public void BeginTime()
+    {
+        if (timeCoroutine != null)
+            StopCoroutine(timeCoroutine);
+
+        timeCoroutine = StartCoroutine(StartTime());
+    }
+
+    public void StopTime()
+    {
+        if (timeCoroutine != null)
+        {
+            StopCoroutine(timeCoroutine);
+            timeCoroutine = null;
         }
     }
 }

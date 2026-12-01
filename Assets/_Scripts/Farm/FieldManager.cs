@@ -18,6 +18,10 @@ public class FieldManager : MonoBehaviour
         }
 
         Instance = this;
+
+        FieldData[] existingFields = FindObjectsByType<FieldData>(FindObjectsSortMode.None);
+        for (int i = 0; i < existingFields.Length; i++)
+            RegisterField(existingFields[i]);
     }
 
     public void RegisterField(FieldData field)

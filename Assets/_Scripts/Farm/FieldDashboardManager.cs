@@ -152,7 +152,7 @@ public class FieldDashboardManager : MonoBehaviour
         if (activeField.HasActiveCrop)
         {
             displayedCrop = activeField.ActiveCrop;
-            cropInfoText.text = $"Crop: {activeField.CropType}\nStage: {activeField.GrowthStage} ({activeField.GrowthProgress:F0}%)\nHealth: {activeField.Health:F1}%";
+            cropInfoText.text = $"Crop: {activeField.CropType}\nStage: {activeField.GrowthStage} ({activeField.GrowthProgress:F1}%)\nHealth: {activeField.Health:F1}%";
             plantButton.interactable = false;
             cropDropdown.interactable = false;
             plantButtonText.text = "Field Occupied";
@@ -183,7 +183,7 @@ public class FieldDashboardManager : MonoBehaviour
         else
             cropRequirementsText.text = "No crop requirements available.";
 
-        soilStatsText.text = $"Moisture: {activeField.SoilMoisture:F1}%\nNitrogen: {activeField.NitrogenLevel:F0} kg/ha";
+        soilStatsText.text = $"Soil: {activeField.SoilTypeName}\nMoisture: {activeField.SoilMoisture:F1}%\nNitrogen: {activeField.NitrogenLevel:F0} kg/ha";
 
         WeatherDataPoint currentWeather = WeatherDataManager.Manager != null ? WeatherDataManager.Manager.CurrentDataPoint : null;
 
@@ -192,9 +192,19 @@ public class FieldDashboardManager : MonoBehaviour
         else
             weatherStatsText.text = "Weather Data Unavailable";
 
+        List<string> warnings = new List<string>();
+
+        if (activeField.IsDroughtStressed)
+            warnings.Add($"Drought Stress (< {activeField.ActiveCrop.OptimalMoistureRange.x:F0}%)");
+        else if (activeField.IsWaterlogged)
+            warnings.Add($"Waterlogged (> {activeField.ActiveCrop.OptimalMoistureRange.y:F0}%)");
+
         if (activeField.PestRisk > 30f)
+            warnings.Add($"Pest Risk High ({activeField.PestRisk:F0}%)");
+
+        if (warnings.Count > 0)
         {
-            warningText.text = $"WARNING: Pest Risk High ({activeField.PestRisk:F0}%)";
+            warningText.text = "WARNING: " + string.Join(" | ", warnings);
             warningText.color = Color.red;
         }
         else

@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ff755859ea129e9429687c9361b96265, type: 3}
+  m_Name: Loam
+  m_EditorClassIdentifier: Assembly-CSharp::SoilTypeSO
+  soilName: Loam
+  soilType: 2003
+  waterIntakeFactor: 0.85
+  waterIntakeThreshold: 45
+  waterLossFactor: 0.55
+  fieldCapacityPercent: 65
+  drainageRatePerHour: 2.5
+  evaporationMultiplier: 1
+  soilOrganicMatterFactor: 1
+  soilNutrientLeachingFactor: 0.4
+  organicMatterDecompositionRate: 0.0015
+  pressureFactor: 0.02
+  compactionRegenerationRate: 0.0002

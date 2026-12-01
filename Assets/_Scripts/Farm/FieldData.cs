@@ -24,6 +24,11 @@ public class FieldData : MonoBehaviour, IInteractable
     [SerializeField] private Material preparedMaterial;
     [SerializeField] private float preparationDuration = 1.5f;
 
+    [Header("Soil Hydrology & Irrigation")]
+    [SerializeField] private SoilTypeSO soilType;
+    [SerializeField] private float irrigationDuration = 1.0f;
+    [SerializeField] private float irrigationAmount = 20f;
+
     private CropSO activeCrop;
     private float growthProgressPercent;
     private BoxCollider fieldCollider;
@@ -31,6 +36,10 @@ public class FieldData : MonoBehaviour, IInteractable
     private Transform spawnedCrop;
     private bool isPrepared;
 
+    public SoilTypeSO SoilType => soilType;
+    public string SoilTypeName => soilType != null ? soilType.soilName : "Loam (Default)";
+    public bool IsDroughtStressed => HasActiveCrop && soilMoisturePercent < activeCrop.OptimalMoistureRange.x;
+    public bool IsWaterlogged => HasActiveCrop && soilMoisturePercent > activeCrop.OptimalMoistureRange.y;
 
     public CropSO ActiveCrop => activeCrop;
     public string FieldName => fieldName;
@@ -54,6 +63,12 @@ public class FieldData : MonoBehaviour, IInteractable
             groundRenderer = GetComponent<MeshRenderer>();
 
         UpdateGroundVisual();
+    }
+
+    private void Start()
+    {
+        if (FieldManager.Instance != null)
+            FieldManager.Instance.RegisterField(this);
     }
 
     public bool TryPrepareField()
@@ -103,8 +118,14 @@ public class FieldData : MonoBehaviour, IInteractable
 
     public float GetInteractionDuration(HotbarItemSO equippedItem)
     {
-        if (equippedItem != null && equippedItem.ToolType == ToolType.Spade && !HasActiveCrop && !isPrepared)
+        if (equippedItem == null)
+            return 0f;
+
+        if (equippedItem.ToolType == ToolType.Spade && !HasActiveCrop && !isPrepared)
             return preparationDuration;
+
+        if (equippedItem.ToolType == ToolType.WateringCan && soilMoisturePercent < 98f)
+            return irrigationDuration;
 
         return 0f;
     }
@@ -118,11 +139,19 @@ public class FieldData : MonoBehaviour, IInteractable
         float waterMultiplier = HasActiveCrop ? currentStage.waterDemandMultiplier : 0f;
         float nitrogenMultiplier = HasActiveCrop ? currentStage.nitrogenDemandMultiplier : 0f;
 
-        float evaporation = Mathf.Max(0f, weather.temprature * 0.05f) * (1f - (weather.humidity / 100f)) * hoursElapsed;
-        float absorption = weather.precipitation * 1.5f;
-        float cropWaterUse = HasActiveCrop ? activeCrop.WaterConsumptionPerHour * waterMultiplier * hoursElapsed : 0f;
+        GetSoilHydrology(out float intakeFactor, out float fieldCapacity, out float drainageRatePerHour, out float evapMultiplier);
 
-        soilMoisturePercent = Mathf.Clamp(soilMoisturePercent + absorption - evaporation - cropWaterUse, 0f, 100f);
+        float evaporation = Mathf.Max(0f, weather.temprature * 0.06f) * (1f - (weather.humidity / 100f)) * evapMultiplier * hoursElapsed;
+        float cropWaterUse = HasActiveCrop ? activeCrop.WaterConsumptionPerHour * waterMultiplier * hoursElapsed : 0f;
+        float rainfallGain = Mathf.Max(0f, weather.precipitation) * 1.5f * intakeFactor;
+
+        soilMoisturePercent = Mathf.Clamp(soilMoisturePercent + rainfallGain - evaporation - cropWaterUse, 0f, 100f);
+
+        if (soilMoisturePercent > fieldCapacity)
+        {
+            float drained = Mathf.Min(soilMoisturePercent - fieldCapacity, drainageRatePerHour * hoursElapsed);
+            soilMoisturePercent -= drained;
+        }
 
         if (!HasActiveCrop)
             return;
@@ -203,6 +232,7 @@ public class FieldData : MonoBehaviour, IInteractable
                 return !HasActiveCrop && !isPrepared;
             case ToolType.SoilTester:
             case ToolType.WateringCan:
+                return soilMoisturePercent < 98f;
             case ToolType.FertilizerSpreader:
             case ToolType.HandHoe:
                 return true;
@@ -232,6 +262,14 @@ public class FieldData : MonoBehaviour, IInteractable
             return $"[Hold LMB] Prepare Soil ({equippedItem.ItemName})\n{inspectHint}";
         }
 
+        if (equippedItem.ToolType == ToolType.WateringCan)
+        {
+            if (soilMoisturePercent >= 98f)
+                return $"Soil Saturated ({soilMoisturePercent:F0}%)\n{inspectHint}";
+
+            return $"[Hold LMB] Irrigate {fieldName} ({soilMoisturePercent:F0}%)\n{inspectHint}";
+        }
+
         if (equippedItem.ToolType == ToolType.SeedPacket && !HasActiveCrop && !isPrepared)
             return $"Prepare soil with Spade first\n{inspectHint}";
 
@@ -241,6 +279,34 @@ public class FieldData : MonoBehaviour, IInteractable
         return $"[LMB] Use {equippedItem.ItemName}\n{inspectHint}";
     }
 
+    public bool TryIrrigate()
+    {
+        if (soilMoisturePercent >= 98f)
+            return false;
+
+        GetSoilHydrology(out float intakeFactor, out _, out _, out _);
+        float addedMoisture = irrigationAmount * Mathf.Lerp(0.85f, 1.1f, intakeFactor);
+        soilMoisturePercent = Mathf.Clamp(soilMoisturePercent + addedMoisture, 0f, 100f);
+        return true;
+    }
+
+    private void GetSoilHydrology(out float intakeFactor, out float fieldCapacity, out float drainageRatePerHour, out float evapMultiplier)
+    {
+        if (soilType != null)
+        {
+            intakeFactor = soilType.waterIntakeFactor;
+            fieldCapacity = soilType.fieldCapacityPercent;
+            drainageRatePerHour = soilType.drainageRatePerHour;
+            evapMultiplier = soilType.evaporationMultiplier;
+            return;
+        }
+
+        intakeFactor = 0.85f;
+        fieldCapacity = 65f;
+        drainageRatePerHour = 2.5f;
+        evapMultiplier = 1.00f;
+    }
+
     public void Interact(InteractionContext context)
     {
         if (context.EquippedItem == null)
@@ -248,7 +314,26 @@ public class FieldData : MonoBehaviour, IInteractable
 
         if (context.EquippedItem.ToolType == ToolType.Spade)
             TryPrepareField();
+        else if (context.EquippedItem.ToolType == ToolType.WateringCan)
+            TryIrrigate();
         else if (context.EquippedItem.ToolType == ToolType.SeedPacket && context.EquippedItem.IsSeed)
             TryPlantCrop(context.EquippedItem.AssociatedCrop);
+    }
+
+    private void OnEnable()
+    {
+        if (FieldManager.Instance != null)
+            FieldManager.Instance.RegisterField(this);
+    }
+
+    private void OnDisable()
+    {
+        if (FieldManager.Instance != null)
+            FieldManager.Instance.UnregisterField(this);
+    }
+
+    internal void ChangeSoilType(SoilTypeSO newSoiltype)
+    {
+        soilType = newSoiltype;
     }
 }
