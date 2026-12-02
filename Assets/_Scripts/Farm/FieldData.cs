@@ -72,7 +72,7 @@ public class FieldData : MonoBehaviour, IInteractable
     [Header("Harvesting")]
     [SerializeField] private float harvestDuration = 1.5f;
 
-    [Header("Crop Development & Yield (#28)")]
+    [Header("Crop Development & Yield")]
     [Tooltip("Minimum simulation hours accumulated before running crop growth, stress, and weed updates.")]
     [Min(1f)][SerializeField] private float cropDevelopmentIntervalHours = 3f;
 
@@ -1044,12 +1044,10 @@ public class FieldData : MonoBehaviour, IInteractable
 
         float safeSeasonHours = Mathf.Max(1f, totalSeasonHours);
 
-        // 1. Crop health / vigor multiplier
         float healthMult = Mathf.Lerp(0.15f, 1f, healthPercent / 100f);
         if (healthPercent < 80f)
             mainFactors.Add($"Reduced canopy health ({healthPercent:F0}% vigor)");
 
-        // 2. Water balance history (drought & waterlogging exposure)
         float droughtRatio = Mathf.Clamp01(droughtStressHours / safeSeasonHours);
         float waterlogRatio = Mathf.Clamp01(waterloggedStressHours / safeSeasonHours);
         float waterMult = Mathf.Clamp(1f - (droughtRatio * 0.35f) - (waterlogRatio * 0.30f), 0.45f, 1f);
@@ -1059,7 +1057,6 @@ public class FieldData : MonoBehaviour, IInteractable
         if (waterlogRatio >= 0.15f)
             mainFactors.Add($"Waterlogging ({waterloggedStressHours:F0}h excess moisture)");
 
-        // 3. Temperature exposure (heat & cold)
         float heatRatio = Mathf.Clamp01(heatStressHours / safeSeasonHours);
         float coldRatio = Mathf.Clamp01(coldStressHours / safeSeasonHours);
         float tempMult = Mathf.Clamp(1f - (heatRatio * 0.30f) - (coldRatio * 0.15f), 0.50f, 1f);
@@ -1069,11 +1066,8 @@ public class FieldData : MonoBehaviour, IInteractable
         if (coldRatio >= 0.25f)
             mainFactors.Add($"Cool growing temperatures ({coldStressHours:F0}h below optimal)");
 
-        // 4. Soil nutrients & soil texture suitability
         float nitrogenExposurePenalty = Mathf.Clamp01(nitrogenDeficitHours / safeSeasonHours) * 0.25f;
-        float currentNitrogenFactor = activeCrop.RequiredNitrogenKgHa > 0f
-            ? Mathf.Lerp(0.75f, 1.05f, Mathf.Clamp01(nitrogenLevelKgHa / activeCrop.RequiredNitrogenKgHa))
-            : 1f;
+        float currentNitrogenFactor = activeCrop.RequiredNitrogenKgHa > 0f ? Mathf.Lerp(0.75f, 1.05f, Mathf.Clamp01(nitrogenLevelKgHa / activeCrop.RequiredNitrogenKgHa)) : 1f;
         float soilMult = IsSoilPreferredForActiveCrop() ? 1f : activeCrop.NonPreferredSoilYieldMultiplier;
         float nutrientAndSoilMult = Mathf.Clamp((currentNitrogenFactor - nitrogenExposurePenalty) * soilMult, 0.45f, 1.08f);
 
@@ -1084,13 +1078,11 @@ public class FieldData : MonoBehaviour, IInteractable
         if (legumeRotationBonusApplied > 0f)
             mainFactors.Add($"Legume rotation nitrogen benefit (-{legumeRotationBonusApplied * 100f:F0}% N demand)");
 
-        // 5. Weed competition
         float weedRatio = Mathf.Clamp01(weedCompetitionHours / safeSeasonHours);
         float weedMult = Mathf.Lerp(1f, 0.65f, weedRatio);
         if (weedRatio >= 0.15f || weedPressurePercent >= 40f)
             mainFactors.Add($"Weed competition ({weedPressurePercent:F0}% current cover)");
 
-        // 6. Harvest timing window (#29 integration)
         float timingMult = 1f;
         HarvestWindowStatus status = GetMaturityStatus();
         if (status == HarvestWindowStatus.ApproachingMaturity)
@@ -1148,7 +1140,7 @@ public class FieldData : MonoBehaviour, IInteractable
         {
             float earlyPenalty = (100f - growthProgressPercent) * 1.2f;
             quality -= earlyPenalty;
-            qualityFactors.Add($"Harvested early ({growthProgressPercent:F0}% maturity, -{earlyPenalty:F0}%)");
+            qualityFactors.Add($"Immature harvest ({growthProgressPercent:F0}% maturity, -{earlyPenalty:F0}%)");
         }
         else if (status == HarvestWindowStatus.Overripe && overripeQualityPenalty > 0f)
         {
@@ -1156,18 +1148,35 @@ public class FieldData : MonoBehaviour, IInteractable
             qualityFactors.Add($"Overripe field deterioration (-{overripeQualityPenalty:F0}%)");
         }
 
+        WeatherDataPoint weather = WeatherDataManager.Instance != null ? WeatherDataManager.Instance.CurrentDataPoint : null;
+        if (weather != null && (weather.precipitation > 0.5f || weather.humidity > 85f))
+        {
+            float wetHarvestPenalty = weather.precipitation > 0.5f ? 10f : 5f;
+            quality -= wetHarvestPenalty;
+            qualityFactors.Add($"Damp harvest weather ({weather.humidity:F0}% RH / {weather.precipitation:F1} mm rain, -{wetHarvestPenalty:F0}%)");
+        }
+
+        float heatRatio = Mathf.Clamp01(heatStressHours / safeSeasonHours);
+        if (heatRatio >= 0.12f)
+        {
+            float heatPenalty = heatRatio * 22f;
+            quality -= heatPenalty;
+            qualityFactors.Add($"Heat-induced grain/tuber blemishes ({heatStressHours:F0}h > {activeCrop.HeatStressTempC:F0}°C, -{heatPenalty:F0}%)");
+        }
+
+        float coldRatio = Mathf.Clamp01(coldStressHours / safeSeasonHours);
+        if (coldRatio >= 0.25f)
+        {
+            float coldPenalty = coldRatio * 14f;
+            quality -= coldPenalty;
+            qualityFactors.Add($"Cool-weather uneven ripening ({coldStressHours:F0}h below optimal, -{coldPenalty:F0}%)");
+        }
+
         if (pestRiskPercent >= 15f)
         {
             float pestPenalty = pestRiskPercent * 0.30f;
             quality -= pestPenalty;
-            qualityFactors.Add($"Insect/pest feeding damage (-{pestPenalty:F0}%)");
-        }
-
-        if (healthPercent < 85f)
-        {
-            float healthPenalty = (100f - healthPercent) * 0.35f;
-            quality -= healthPenalty;
-            qualityFactors.Add($"Stress-weakened stand ({healthPercent:F0}% vigor, -{healthPenalty:F0}%)");
+            qualityFactors.Add($"Insect/pest feeding blemishes (-{pestPenalty:F0}%)");
         }
 
         float droughtRatio = Mathf.Clamp01(droughtStressHours / safeSeasonHours);
@@ -1175,7 +1184,7 @@ public class FieldData : MonoBehaviour, IInteractable
         {
             float droughtPenalty = droughtRatio * 18f;
             quality -= droughtPenalty;
-            qualityFactors.Add($"Drought shriveling (-{droughtPenalty:F0}%)");
+            qualityFactors.Add($"Drought shriveling ({droughtStressHours:F0}h dry stress, -{droughtPenalty:F0}%)");
         }
 
         float waterlogRatio = Mathf.Clamp01(waterloggedStressHours / safeSeasonHours);
@@ -1183,7 +1192,14 @@ public class FieldData : MonoBehaviour, IInteractable
         {
             float waterlogPenalty = waterlogRatio * 15f;
             quality -= waterlogPenalty;
-            qualityFactors.Add($"Excess moisture rot/blemishes (-{waterlogPenalty:F0}%)");
+            qualityFactors.Add($"Excess moisture rot/blemishes ({waterloggedStressHours:F0}h wet stress, -{waterlogPenalty:F0}%)");
+        }
+
+        if (healthPercent < 85f)
+        {
+            float healthPenalty = (100f - healthPercent) * 0.35f;
+            quality -= healthPenalty;
+            qualityFactors.Add($"Stress-weakened stand ({healthPercent:F0}% vigor, -{healthPenalty:F0}%)");
         }
 
         quality = Mathf.Clamp(quality, 0f, 100f);
@@ -1198,7 +1214,7 @@ public class FieldData : MonoBehaviour, IInteractable
             qualityGrade = "Below Grade (Feed/Cull)";
 
         if (qualityFactors.Count == 0)
-            qualityFactors.Add("Optimal harvest maturity and low stress exposure");
+            qualityFactors.Add("Optimal harvest maturity and low weather/pest stress");
 
         return quality;
     }

@@ -168,12 +168,15 @@ public class FieldDashboardManager : MonoBehaviour
         for (int i = 0; i < field.CropHistory.Count; i++)
         {
             CropHistoryRecord rec = field.CropHistory[i];
-            string factorSummary = (rec.mainYieldFactors != null && rec.mainYieldFactors.Count > 0) ? string.Join(", ", rec.mainYieldFactors) : "No factors recorded";
+            string yieldSummary = (rec.mainYieldFactors != null && rec.mainYieldFactors.Count > 0) ? string.Join(", ", rec.mainYieldFactors) : "No factors recorded";
 
             if (rec.wasHarvested)
-                entries.Add($"{rec.seasonLabel}: {rec.cropName} — {rec.finalYieldKgHa:F0} kg/ha ({rec.yieldPotentialPercent:F0}%) | " + $"Quality: {rec.qualityScorePercent:F0}% [{rec.qualityGrade}]\n" + $"   Factors: {factorSummary}");
+            {
+                string qualitySummary = (rec.qualityFactors != null && rec.qualityFactors.Count > 0) ? string.Join(", ", rec.qualityFactors) : "No factors recorded";
+                entries.Add( $"{rec.seasonLabel}: {rec.cropName} — {rec.finalYieldKgHa:F0} kg/ha ({rec.yieldPotentialPercent:F0}%) | " + $"Quality: {rec.qualityScorePercent:F0}% [{rec.qualityGrade}]\n" + $"   Yield Factors: {yieldSummary}\n" + $"   Quality Factors: {qualitySummary}" );
+            }
             else
-                entries.Add($"{rec.seasonLabel}: {rec.cropName} (Cleared — {factorSummary})");
+                entries.Add($"{rec.seasonLabel}: {rec.cropName} (Cleared — {yieldSummary})");
         }
 
         return "Season Review History:\n• " + string.Join("\n• ", entries);
