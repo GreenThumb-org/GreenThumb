@@ -24,6 +24,7 @@ public class WeatherDataManager : MonoBehaviour
             Destroy(gameObject);
         }
         Instance = this;
+        transform.parent = null;
         DontDestroyOnLoad(Instance);
     }
 

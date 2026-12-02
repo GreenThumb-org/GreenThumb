@@ -26,6 +26,7 @@ public class TimeManager : MonoBehaviour
         }
 
         Instance = this;
+        transform.parent = null;
         DontDestroyOnLoad(gameObject);
     }
 

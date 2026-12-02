@@ -15,6 +15,7 @@ public class WeatherVisualManager : MonoBehaviour
             Destroy(gameObject);
         }
         Instance = this;
+        transform.parent = null;
         DontDestroyOnLoad(Instance);
         _ParticleSystem = GameObject.FindGameObjectWithTag("RainSystem").GetComponent<ParticleSystem>();
 
