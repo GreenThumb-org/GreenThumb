@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Beans
   m_EditorClassIdentifier: Assembly-CSharp::CropSO
   organicMatterInputPerHour: 0.001
-  fertilizerOrganicMatterInputPerHour: 0
+  fertilizerOrganicMatterInputPerHour: 0.005
   cropName: Beans
   cropPrefab: {fileID: 1777768659258936508, guid: 214d8cdcb59f34f4f94d87e8bb16479c, type: 3}
   preferredSoil: 0
@@ -39,9 +39,9 @@ MonoBehaviour:
   nitrogenConsumptionPerHour: 0.2
   phosphorusConsumptionPerHour: 0
   potassiumConsumptionPerHour: 0
-  nitrogenInputPerHour: 0
-  phosphorusInputPerHour: 0
-  potassiumInputPerHour: 0
+  nitrogenInputPerHour: 15
+  phosphorusInputPerHour: 4
+  potassiumInputPerHour: 8
   earliestPlantingMonth: 1
   latestPlantingMonth: 12
   climateType: Warm Temeratur
