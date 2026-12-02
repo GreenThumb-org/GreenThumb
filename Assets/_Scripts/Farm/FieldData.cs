@@ -45,6 +45,15 @@ public class FieldData : MonoBehaviour, IInteractable
     [SerializeField] private float organicMatterPercent = 3.2f;
     [SerializeField] private float compactionGCm3 = 1.35f;
 
+    [Header("Crop Inspection")]
+    [SerializeField] private float cropInspectionDuration = 1.25f;
+
+    private readonly List<CropObservationRecord> observationHistory = new List<CropObservationRecord>();
+
+    public IReadOnlyList<CropObservationRecord> ObservationHistory => observationHistory;
+    public CropObservationRecord LatestObservation => observationHistory.Count > 0 ? observationHistory[observationHistory.Count - 1] : null;
+    public CropObservationRecord PreviousObservation => observationHistory.Count > 1 ? observationHistory[observationHistory.Count - 2] : null;
+
     public float Phosphorus => phosphorusMgKg;
     public float Potassium => potassiumMgKg;
     public float PHValue => pHValue;
@@ -192,6 +201,7 @@ public class FieldData : MonoBehaviour, IInteractable
         activeCrop = null;
         growthProgressPercent = 0f;
         isPrepared = false;
+        observationHistory.Clear();
         UpdateGroundVisual();
 
         if (spawnedCrop != null)
@@ -221,6 +231,9 @@ public class FieldData : MonoBehaviour, IInteractable
 
         if (equippedItem.ToolType == ToolType.SoilTester && SoilSamplingManager.Instance != null)
             return SoilSamplingManager.Instance.GetInteractionDuration(this, PlayerInteraction.CurrentAimPoint);
+
+        if (equippedItem.ToolType == ToolType.CropInspector && HasActiveCrop)
+            return cropInspectionDuration;
 
         if (equippedItem.ToolType == ToolType.SeedPacket && CanInteract(equippedItem))
             return plantingDuration;
@@ -295,6 +308,16 @@ public class FieldData : MonoBehaviour, IInteractable
         GameObject instance = Instantiate(activeCrop.CropPrefab, centerPos, Quaternion.identity);
         spawnedCrop = instance.transform;
 
+        CropInspectTarget inspectTarget = instance.GetComponent<CropInspectTarget>();
+        if (inspectTarget == null)
+            inspectTarget = instance.AddComponent<CropInspectTarget>();
+        inspectTarget.Initialize(this);
+
+        Collider[] childColliders = instance.GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < childColliders.Length; i++)
+            if (childColliders[i].gameObject.layer == 0)
+                childColliders[i].gameObject.layer = gameObject.layer;
+
         TestCropBillboard billboard = instance.GetComponentInChildren<TestCropBillboard>();
         if (billboard != null)
             billboard.Initialize(this);
@@ -332,6 +355,8 @@ public class FieldData : MonoBehaviour, IInteractable
                 return soilMoisturePercent < 98f;
             case ToolType.SoilTester:
                 return SoilSamplingManager.Instance != null && SoilSamplingManager.Instance.CanInteractWithField(this, PlayerInteraction.CurrentAimPoint);
+            case ToolType.CropInspector:
+                return HasActiveCrop;
             case ToolType.FertilizerSpreader:
             case ToolType.HandHoe:
                 return true;
@@ -373,6 +398,14 @@ public class FieldData : MonoBehaviour, IInteractable
 
         if (equippedItem.ToolType == ToolType.SoilTester && SoilSamplingManager.Instance != null)
             return $"{SoilSamplingManager.Instance.GetFieldPrompt(this, PlayerInteraction.CurrentAimPoint)}\n{inspectHint}";
+
+        if (equippedItem.ToolType == ToolType.CropInspector)
+        {
+            if (!HasActiveCrop)
+                return $"No crop planted to inspect\n{inspectHint}";
+
+            return $"[Hold LMB] Examine {activeCrop.CropName} ({equippedItem.ItemName})\n{inspectHint}";
+        }
 
         if (equippedItem.ToolType == ToolType.SeedPacket)
         {
@@ -439,8 +472,92 @@ public class FieldData : MonoBehaviour, IInteractable
             TryIrrigate();
         else if (context.EquippedItem.ToolType == ToolType.SoilTester && SoilSamplingManager.Instance != null)
             SoilSamplingManager.Instance.HandleFieldSampleInteraction(this, context.HitPoint);
+        else if (context.EquippedItem.ToolType == ToolType.CropInspector && HasActiveCrop)
+        {
+            CropObservationRecord latest = RecordCropObservation();
+            CropInspectionUI ui = CropInspectionUI.Instance != null ? CropInspectionUI.Instance : FindFirstObjectByType<CropInspectionUI>(FindObjectsInactive.Include);
+
+            if (ui != null && latest != null)
+                ui.ShowObservation(this, latest, PreviousObservation);
+        }
         else if (context.EquippedItem.ToolType == ToolType.SeedPacket && context.EquippedItem.IsSeed)
             TryPlantCrop(context.EquippedItem.AssociatedCrop);
+    }
+
+    public CropObservationRecord RecordCropObservation()
+    {
+        if (!HasActiveCrop)
+            return null;
+
+        WeatherDataPoint weather = WeatherDataManager.Manager != null ? WeatherDataManager.Manager.CurrentDataPoint : null;
+        string timestamp = weather != null && !string.IsNullOrEmpty(weather.time) ? weather.time : "Unknown Time";
+
+        int pestCountPerTenLeaves = Mathf.RoundToInt((pestRiskPercent / 100f) * 12f);
+        string pestObs;
+
+        if (pestRiskPercent < 10f)
+            pestObs = $"{pestCountPerTenLeaves} insects / 10 leaves — No visible chewing or stippling";
+        else if (pestRiskPercent < 35f)
+            pestObs = $"{pestCountPerTenLeaves} insects / 10 leaves — Scattered pin-hole stippling on leaf undersides";
+        else if (pestRiskPercent < 65f)
+            pestObs = $"{pestCountPerTenLeaves} insects / 10 leaves — Visible leaf-margin notching and frass specks";
+        else
+            pestObs = $"{pestCountPerTenLeaves} insects / 10 leaves — Heavy foliar chewing, webbing, and larval clusters";
+
+        CropObservationRecord record = new CropObservationRecord
+        {
+            timestamp = timestamp,
+            cropName = activeCrop.CropName,
+            growthStage = GrowthStage,
+            growthProgressPercent = growthProgressPercent,
+            canopyVigorPercent = healthPercent,
+            pestCountPerTenLeaves = pestCountPerTenLeaves,
+            pestObservation = pestObs,
+            observedSymptoms = BuildObservableSymptoms(weather)
+        };
+
+        observationHistory.Add(record);
+        if (observationHistory.Count > 20)
+            observationHistory.RemoveAt(0);
+
+        return record;
+    }
+
+    private List<string> BuildObservableSymptoms(WeatherDataPoint weather)
+    {
+        List<string> symptoms = new List<string>();
+        float tempC = weather != null ? weather.temprature : activeCrop.OptimalTempRangeC.x;
+
+        if (soilMoisturePercent < activeCrop.OptimalMoistureRange.x || soilMoisturePercent > activeCrop.OptimalMoistureRange.y)
+            symptoms.Add("Leaves drooping with inward margin curl");
+        else if (tempC > activeCrop.HeatStressTempC)
+            symptoms.Add("Midday leaf flagging and upward blade rolling");
+        else
+            symptoms.Add("Upright, turgid foliage with firm stems");
+
+        if (nitrogenLevelKgHa < activeCrop.RequiredNitrogenKgHa * 0.25f || soilMoisturePercent > activeCrop.OptimalMoistureRange.y + 10f)
+            symptoms.Add("Pronounced yellowing (chlorosis) across older lower leaves");
+        else if (nitrogenLevelKgHa < activeCrop.RequiredNitrogenKgHa * 0.45f)
+            symptoms.Add("Pale yellow-green tint along lower foliage");
+
+        if (tempC <= activeCrop.FrostLethalTempC + 2f)
+            symptoms.Add("Darkened, water-soaked or necrotic leaf tips");
+        else if (tempC > activeCrop.HeatStressTempC)
+            symptoms.Add("Bleached, papery scorching along upper leaf margins");
+
+        if (symptoms.Count == 1 && symptoms[0].StartsWith("Upright"))
+            symptoms.Add("Uniform green coloration; intact leaf margins");
+
+        if (healthPercent <= 0f)
+            symptoms.Add("Necrotic, collapsed plant tissue");
+        else if (healthPercent < 40f)
+            symptoms.Add("Severe foliar dieback and sparse stand");
+        else if (healthPercent < 75f)
+            symptoms.Add("Moderate canopy thinning and uneven leaf expansion");
+        else
+            symptoms.Add("Dense, uniform canopy structure");
+
+        return symptoms;
     }
 
     private void OnEnable()
