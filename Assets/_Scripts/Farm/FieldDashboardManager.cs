@@ -6,59 +6,23 @@ using UnityEngine.UI;
 public class FieldDashboardManager : MonoBehaviour
 {
     [Header("Panel & Core Controls")]
-
     [SerializeField] private GameObject dashboardPanel;
     [SerializeField] private Button closeButton;
 
     [Header("Telemetry UI")]
-
     [SerializeField] private TMP_Text fieldNameText;
     [SerializeField] private TMP_Text cropInfoText;
+    [SerializeField] private TMP_Text cropRequirementsText;
     [SerializeField] private TMP_Text soilStatsText;
     [SerializeField] private TMP_Text weatherStatsText;
     [SerializeField] private TMP_Text warningText;
 
-    [Header("Planting Controls")]
-
-    private List<CropSO> availableCrops = new List<CropSO>();
-    [SerializeField] private List<CropSO> excludedCrops = new List<CropSO>();
-    [SerializeField] private TMP_Text cropRequirementsText;
-    [SerializeField] private TMP_Dropdown cropDropdown;
-    [SerializeField] private Button plantButton;
-    private TMP_Text plantButtonText;
-
     private bool openedThisFrame;
     private FieldData activeField;
-
-    private string resourcesFolderName = "Crops";
 
     private void Awake()
     {
         closeButton.onClick.AddListener(CloseDashboard);
-        plantButton.onClick.AddListener(OnPlantButtonClicked);
-        cropDropdown.onValueChanged.AddListener(OnCropDropdownChanged);
-        LoadDataFromResources();
-        PopulateCropDropdown();
-        plantButtonText = plantButton.GetComponentInChildren<TMP_Text>();
-    }
-
-    private void OnCropDropdownChanged(int index)
-    {
-        if (activeField != null && !activeField.HasActiveCrop)
-            RefreshUI();
-    }
-
-    private void LoadDataFromResources()
-    {
-        CropSO[] loadedData = Resources.LoadAll<CropSO>(resourcesFolderName);
-
-        foreach (CropSO c in loadedData)
-        {
-            if (excludedCrops.Contains(c))
-                continue;
-
-            availableCrops.Add(c);
-        }
     }
 
     private void OnEnable()
@@ -100,18 +64,6 @@ public class FieldDashboardManager : MonoBehaviour
             CloseDashboard();
     }
 
-    private void PopulateCropDropdown()
-    {
-        cropDropdown.ClearOptions();
-        List<string> options = new List<string>();
-
-        for (int i = 0; i < availableCrops.Count; i++)
-            options.Add(availableCrops[i].CropName);
-
-        cropDropdown.AddOptions(options);
-        cropDropdown.RefreshShownValue();
-    }
-
     private void OpenDashboard(FieldData data)
     {
         activeField = data;
@@ -135,53 +87,33 @@ public class FieldDashboardManager : MonoBehaviour
         TabletManager.OnTabletToggled?.Invoke(false);
     }
 
-    private void OnPlantButtonClicked()
-    {
-        if (activeField == null || activeField.HasActiveCrop || availableCrops.Count == 0) return;
-
-        CropSO selectedCrop = availableCrops[cropDropdown.value];
-        if (activeField.TryPlantCrop(selectedCrop))
-            RefreshUI();
-    }
-
     private void RefreshUI()
     {
         fieldNameText.text = activeField.FieldName;
-        CropSO displayedCrop = null;
+        CropSO equippedSeedCrop = HotbarManager.Instance != null ? HotbarManager.Instance.EquippedSeedCrop : null;
 
         if (activeField.HasActiveCrop)
         {
-            displayedCrop = activeField.ActiveCrop;
             cropInfoText.text = $"Crop: {activeField.CropType}\nStage: {activeField.GrowthStage} ({activeField.GrowthProgress:F1}%)\nHealth: {activeField.Health:F1}%";
-            plantButton.interactable = false;
-            cropDropdown.interactable = false;
-            plantButtonText.text = "Field Occupied";
+            cropRequirementsText.text = activeField.ActiveCrop.GetFormattedRequirements();
         }
         else if (!activeField.IsPrepared)
         {
-            if (availableCrops.Count > 0)
-                displayedCrop = availableCrops[cropDropdown.value];
-
-            cropInfoText.text = "Crop: Unprepared Soil\nStage: Till with Spade first\nHealth: --";
-            plantButton.interactable = false;
-            cropDropdown.interactable = availableCrops.Count > 0;
-            plantButtonText.text = "Soil Not Prepared";
+            cropInfoText.text = "Crop: Fallow\nSoil State: Unprepared\nHealth: --";
+            cropRequirementsText.text = equippedSeedCrop != null ? $"Selected Seed: {equippedSeedCrop.CropName}\n{equippedSeedCrop.GetFormattedRequirements()}" : "Select a seed packet at the seed rack to view crop requirements.";
         }
         else
         {
-            if (availableCrops.Count > 0)
-                displayedCrop = availableCrops[cropDropdown.value];
+            cropInfoText.text = "Crop: Fallow\nSoil State: Prepared\nHealth: --";
 
-            cropInfoText.text = "Crop: Fallow (Prepared)\nStage: Ready for Seeding\nHealth: --";
-            plantButton.interactable = availableCrops.Count > 0;
-            cropDropdown.interactable = availableCrops.Count > 0;
-            plantButtonText.text = "Plant Selected Crop";
+            if (equippedSeedCrop != null)
+            {
+                activeField.EvaluatePlantingConditions(equippedSeedCrop, out string conditionDetail);
+                cropRequirementsText.text = $"Selected Seed: {equippedSeedCrop.CropName}\nPlanting Check: {conditionDetail}\n{equippedSeedCrop.GetFormattedRequirements()}";
+            }
+            else
+                cropRequirementsText.text = "Select a seed packet at the seed rack to view crop requirements.";
         }
-
-        if (displayedCrop != null)
-            cropRequirementsText.text = displayedCrop.GetFormattedRequirements();
-        else
-            cropRequirementsText.text = "No crop requirements available.";
 
         soilStatsText.text = $"Soil: {activeField.SoilTypeName}\nMoisture: {activeField.SoilMoisture:F1}%\nNitrogen: {activeField.NitrogenLevel:F0} kg/ha";
 
@@ -217,7 +149,5 @@ public class FieldDashboardManager : MonoBehaviour
     private void OnDestroy()
     {
         closeButton.onClick.RemoveListener(CloseDashboard);
-        plantButton.onClick.RemoveListener(OnPlantButtonClicked);
-        cropDropdown.onValueChanged.RemoveListener(OnCropDropdownChanged);
     }
 }

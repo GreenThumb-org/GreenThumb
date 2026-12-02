@@ -1,5 +1,13 @@
 using System.Collections.Generic;
 using UnityEngine;
+using System.Globalization;
+
+public enum PlantingConditionStatus
+{
+    Suitable,
+    Risky,
+    Unsuitable
+}
 
 [RequireComponent(typeof(BoxCollider))]
 public class FieldData : MonoBehaviour, IInteractable
@@ -23,6 +31,7 @@ public class FieldData : MonoBehaviour, IInteractable
     [SerializeField] private Material unpreparedMaterial;
     [SerializeField] private Material preparedMaterial;
     [SerializeField] private float preparationDuration = 1.5f;
+    [SerializeField] private float plantingDuration = 1.25f;
 
     [Header("Soil Hydrology & Irrigation")]
     [SerializeField] private SoilTypeSO soilType;
@@ -99,6 +108,9 @@ public class FieldData : MonoBehaviour, IInteractable
         if (!isPrepared || HasActiveCrop || crop == null)
             return false;
 
+        if (EvaluatePlantingConditions(crop, out _) == PlantingConditionStatus.Unsuitable)
+            return false;
+
         activeCrop = crop;
         growthProgressPercent = 0f;
         healthPercent = 100f;
@@ -106,6 +118,73 @@ public class FieldData : MonoBehaviour, IInteractable
 
         SpawnCropVisual();
         return true;
+    }
+
+    public PlantingConditionStatus EvaluatePlantingConditions(CropSO crop, out string detailMessage)
+    {
+        if (crop == null)
+        {
+            detailMessage = "No crop selected";
+            return PlantingConditionStatus.Unsuitable;
+        }
+
+        WeatherDataPoint weather = WeatherDataManager.Manager != null ? WeatherDataManager.Manager.CurrentDataPoint : null;
+
+        if (weather != null)
+        {
+            if (System.DateTime.TryParseExact(weather.time, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out System.DateTime currentDate))
+            {
+                int month = currentDate.Month;
+                bool inSeason = crop.EarliestPlantingMonth <= crop.LatestPlantingMonth ? month >= crop.EarliestPlantingMonth && month <= crop.LatestPlantingMonth : month >= crop.EarliestPlantingMonth || month <= crop.LatestPlantingMonth;
+
+                if (!inSeason)
+                {
+                    string startName = CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedMonthName(crop.EarliestPlantingMonth);
+                    string endName = CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedMonthName(crop.LatestPlantingMonth);
+                    string currentName = CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedMonthName(month);
+                    detailMessage = $"Season {currentName} outside sowing window ({startName}本endName})";
+                    return PlantingConditionStatus.Unsuitable;
+                }
+            }
+
+            if (weather.temprature < crop.MinPlantingTempC)
+            {
+                detailMessage = $"Soil/Air temp {weather.temprature:F1}ｰC below minimum {crop.MinPlantingTempC:F1}ｰC";
+                return PlantingConditionStatus.Unsuitable;
+            }
+        }
+
+        float minMoisture = crop.OptimalMoistureRange.x;
+        float maxMoisture = crop.OptimalMoistureRange.y;
+
+        if (soilMoisturePercent < minMoisture - 15f)
+        {
+            detailMessage = $"Moisture {soilMoisturePercent:F0}% too dry (Optimal {minMoisture:F0}本maxMoisture:F0}%)";
+            return PlantingConditionStatus.Unsuitable;
+        }
+
+        if (soilMoisturePercent > maxMoisture + 15f)
+        {
+            detailMessage = $"Moisture {soilMoisturePercent:F0}% waterlogged (Optimal {minMoisture:F0}本maxMoisture:F0}%)";
+            return PlantingConditionStatus.Unsuitable;
+        }
+
+        List<string> risks = new List<string>();
+
+        if (weather != null && weather.temprature < crop.OptimalTempRangeC.x)
+            risks.Add($"Cool temp {weather.temprature:F1}ｰC (Optimal {crop.OptimalTempRangeC.x:F0}本crop.OptimalTempRangeC.y:F0}ｰC)");
+
+        if (soilMoisturePercent < minMoisture || soilMoisturePercent > maxMoisture)
+            risks.Add($"Moisture {soilMoisturePercent:F0}% outside optimal {minMoisture:F0}本maxMoisture:F0}%");
+
+        if (risks.Count > 0)
+        {
+            detailMessage = string.Join("; ", risks);
+            return PlantingConditionStatus.Risky;
+        }
+
+        detailMessage = "Conditions suitable";
+        return PlantingConditionStatus.Suitable;
     }
 
     public void ClearField()
@@ -142,6 +221,9 @@ public class FieldData : MonoBehaviour, IInteractable
 
         if (equippedItem.ToolType == ToolType.SoilTester && SoilSamplingManager.Instance != null)
             return SoilSamplingManager.Instance.GetInteractionDuration(this, PlayerInteraction.CurrentAimPoint);
+
+        if (equippedItem.ToolType == ToolType.SeedPacket && CanInteract(equippedItem))
+            return plantingDuration;
 
         return 0f;
     }
@@ -254,7 +336,9 @@ public class FieldData : MonoBehaviour, IInteractable
             case ToolType.HandHoe:
                 return true;
             case ToolType.SeedPacket:
-                return isPrepared && !HasActiveCrop && equippedItem.IsSeed;
+                if (!isPrepared || HasActiveCrop || !equippedItem.IsSeed)
+                    return false;
+                return EvaluatePlantingConditions(equippedItem.AssociatedCrop, out _) != PlantingConditionStatus.Unsuitable;
             case ToolType.HarvestTool:
                 return HasActiveCrop && growthProgressPercent >= 100f;
             default:
@@ -272,9 +356,9 @@ public class FieldData : MonoBehaviour, IInteractable
         if (equippedItem.ToolType == ToolType.Spade)
         {
             if (HasActiveCrop)
-                return $"Cannot prepare (Active Crop)\n{inspectHint}";
+                return $"Cannot prepare: Field occupied ({activeCrop.CropName})\n{inspectHint}";
             if (isPrepared)
-                return $"Soil Prepared\n{inspectHint}";
+                return $"Soil already prepared\n{inspectHint}";
 
             return $"[Hold LMB] Prepare Soil ({equippedItem.ItemName})\n{inspectHint}";
         }
@@ -282,7 +366,7 @@ public class FieldData : MonoBehaviour, IInteractable
         if (equippedItem.ToolType == ToolType.WateringCan)
         {
             if (soilMoisturePercent >= 98f)
-                return $"Soil Saturated ({soilMoisturePercent:F0}%)\n{inspectHint}";
+                return $"Soil saturated ({soilMoisturePercent:F0}%)\n{inspectHint}";
 
             return $"[Hold LMB] Irrigate {fieldName} ({soilMoisturePercent:F0}%)\n{inspectHint}";
         }
@@ -290,8 +374,25 @@ public class FieldData : MonoBehaviour, IInteractable
         if (equippedItem.ToolType == ToolType.SoilTester && SoilSamplingManager.Instance != null)
             return $"{SoilSamplingManager.Instance.GetFieldPrompt(this, PlayerInteraction.CurrentAimPoint)}\n{inspectHint}";
 
-        if (equippedItem.ToolType == ToolType.SeedPacket && !HasActiveCrop && !isPrepared)
-            return $"Prepare soil with Spade first\n{inspectHint}";
+        if (equippedItem.ToolType == ToolType.SeedPacket)
+        {
+            if (!equippedItem.IsSeed)
+                return $"No valid crop assigned to seed packet\n{inspectHint}";
+            if (HasActiveCrop)
+                return $"Cannot plant: Field occupied ({activeCrop.CropName})\n{inspectHint}";
+            if (!isPrepared)
+                return $"Cannot plant: Soil unprepared\n{inspectHint}";
+
+            PlantingConditionStatus status = EvaluatePlantingConditions(equippedItem.AssociatedCrop, out string detail);
+
+            if (status == PlantingConditionStatus.Unsuitable)
+                return $"Cannot plant {equippedItem.AssociatedCrop.CropName}: {detail}\n{inspectHint}";
+
+            if (status == PlantingConditionStatus.Risky)
+                return $"[Hold LMB] Plant {equippedItem.AssociatedCrop.CropName} (Risk: {detail})\n{inspectHint}";
+
+            return $"[Hold LMB] Plant {equippedItem.AssociatedCrop.CropName}\n{inspectHint}";
+        }
 
         if (!CanInteract(equippedItem))
             return inspectHint;

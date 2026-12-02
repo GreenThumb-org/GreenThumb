@@ -52,6 +52,10 @@ public class CropSO : ScriptableObject
     [Min(0f)] public float phosphorusInputPerHour;
     [Min(0f)] public float potassiumInputPerHour;
 
+    [Header("Planting & Soil Suitability")]
+    [Range(1, 12)][SerializeField] private int earliestPlantingMonth = 3;
+    [Range(1, 12)][SerializeField] private int latestPlantingMonth = 10;
+
     [Header("Stress Thresholds & Yield")]
     [SerializeField] private string climateType = "Temperate";
     [SerializeField] private Vector2 optimalTempRangeC = new Vector2(12f, 22f);
@@ -69,6 +73,8 @@ public class CropSO : ScriptableObject
     public float MinPlantingTempC => minPlantingTempC;
     public Vector2 OptimalMoistureRange => optimalMoistureRange;
     public float RequiredNitrogenKgHa => requiredNitrogenKgHa;
+    public int EarliestPlantingMonth => earliestPlantingMonth;
+    public int LatestPlantingMonth => latestPlantingMonth;
     public float BaseTempC => baseTempC;
     public float RequiredGDD => requiredGDD;
     public IReadOnlyList<CropGrowthStage> GrowthStages => growthStages;
