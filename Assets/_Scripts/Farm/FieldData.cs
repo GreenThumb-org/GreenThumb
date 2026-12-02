@@ -52,7 +52,6 @@ public class FieldData : MonoBehaviour, IInteractable
     [SerializeField] private float phosphorusMgKg = 30f;
     [SerializeField] private float potassiumMgKg = 140f;
     [SerializeField] private float pHValue = 6.8f;
-    [SerializeField] private float organicMatterPercent = 3.2f;
     [SerializeField] private float compactionGCm3 = 1.35f;
 
     [Header("Rotation History")]
