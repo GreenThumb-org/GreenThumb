@@ -9,7 +9,11 @@ public class FieldData : MonoBehaviour, IInteractable
 
     [Header("Soil & Status")]
     [SerializeField] private float soilMoisturePercent = 45f;
+    [SerializeField] private float soilPH = 6.5f;
+    [SerializeField] private float organicMatterPercent = 3.0f;
     [SerializeField] private float nitrogenLevelKgHa = 120f;
+    [SerializeField] private float phosphorusLevelKgHa = 45f;
+    [SerializeField] private float potassiumLevelKgHa = 150f;
     [SerializeField] private float healthPercent = 100f;
     [SerializeField] private float pestRiskPercent = 0f;
 
@@ -48,7 +52,11 @@ public class FieldData : MonoBehaviour, IInteractable
     public string GrowthStage => GetGrowthStageLabel();
     public float GrowthProgress => growthProgressPercent;
     public float SoilMoisture => soilMoisturePercent;
+    public float SoilPH => soilPH;
+    public float OrganicMatterPercent => organicMatterPercent;
     public float NitrogenLevel => nitrogenLevelKgHa;
+    public float PhosphorusLevel => phosphorusLevelKgHa;
+    public float PotassiumLevel => potassiumLevelKgHa;
     public float Health => healthPercent;
     public float PestRisk => pestRiskPercent;
 
@@ -332,8 +340,24 @@ public class FieldData : MonoBehaviour, IInteractable
             FieldManager.Instance.UnregisterField(this);
     }
 
-    internal void ChangeSoilType(SoilTypeSO newSoiltype)
+    public void ChangeSoilType(SoilTypeSO newSoiltype)
     {
         soilType = newSoiltype;
+        if (soilType == null)
+            return;
+
+        soilMoisturePercent = soilType.startingMoisturePercent;
+        soilPH = soilType.startingPH;
+        organicMatterPercent = soilType.startingOrganicMatterPercent;
+        nitrogenLevelKgHa = soilType.startingNitrogenKgHa;
+        phosphorusLevelKgHa = soilType.startingPhosphorusKgHa;
+        potassiumLevelKgHa = soilType.startingPotassiumKgHa;
+
+        if (soilType.unpreparedMaterial != null)
+            unpreparedMaterial = soilType.unpreparedMaterial;
+        if (soilType.preparedMaterial != null)
+            preparedMaterial = soilType.preparedMaterial;
+
+        UpdateGroundVisual();
     }
 }

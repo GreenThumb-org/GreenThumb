@@ -23,4 +23,16 @@ public class SoilTypeSO : ScriptableObject
     [Header("Compaction")]
     public float pressureFactor = 0.02f;
     public float compactionRegenerationRate = 0.0002f;
+
+    [Header("Visuals")]
+    public Material unpreparedMaterial;
+    public Material preparedMaterial;
+
+    [Header("Starting Values")]
+    [Range(3.5f, 9.5f)] public float startingPH = 6.5f;
+    [Range(0f, 15f)] public float startingOrganicMatterPercent = 3.0f;
+    [Range(0f, 100f)] public float startingMoisturePercent = 45f;
+    [Min(0f)] public float startingNitrogenKgHa = 120f;
+    [Min(0f)] public float startingPhosphorusKgHa = 45f;
+    [Min(0f)] public float startingPotassiumKgHa = 150f;
 }
