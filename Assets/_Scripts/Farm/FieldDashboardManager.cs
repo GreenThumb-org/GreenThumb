@@ -91,25 +91,35 @@ public class FieldDashboardManager : MonoBehaviour
     {
         fieldNameText.text = activeField.FieldName;
         CropSO equippedSeedCrop = HotbarManager.Instance != null ? HotbarManager.Instance.EquippedSeedCrop : null;
+        string historyBlock = FormatCropHistory(activeField);
 
         if (activeField.HasActiveCrop)
         {
-            cropInfoText.text = $"Crop: {activeField.CropType}\nStage: {activeField.GrowthStage} ({activeField.GrowthProgress:F1}%)\nHealth: {activeField.Health:F1}%";
+            activeField.EvaluateRotation(activeField.ActiveCrop, out _, out _, out string activeRotationNote);
+            cropInfoText.text = $"Crop: {activeField.CropType}\nStage: {activeField.GrowthStage} ({activeField.GrowthProgress:F1}%)\nHealth: {activeField.Health:F1}%\nRotation: {activeRotationNote}\n{historyBlock}";
             cropRequirementsText.text = activeField.ActiveCrop.GetFormattedRequirements();
         }
         else if (!activeField.IsPrepared)
         {
-            cropInfoText.text = "Crop: Fallow\nSoil State: Unprepared\nHealth: --";
-            cropRequirementsText.text = equippedSeedCrop != null ? $"Selected Seed: {equippedSeedCrop.CropName}\n{equippedSeedCrop.GetFormattedRequirements()}" : "Select a seed packet at the seed rack to view crop requirements.";
+            cropInfoText.text = $"Crop: Fallow\nSoil State: Unprepared\nHealth: --\n{historyBlock}";
+
+            if (equippedSeedCrop != null)
+            {
+                activeField.EvaluateRotation(equippedSeedCrop, out _, out _, out string rotationPreview);
+                cropRequirementsText.text = $"Selected Seed: {equippedSeedCrop.CropName}\nRotation Forecast: {rotationPreview}\n{equippedSeedCrop.GetFormattedRequirements()}";
+            }
+            else
+                cropRequirementsText.text = "Select a seed packet at the seed rack to view crop requirements.";
         }
         else
         {
-            cropInfoText.text = "Crop: Fallow\nSoil State: Prepared\nHealth: --";
+            cropInfoText.text = $"Crop: Fallow\nSoil State: Prepared\nHealth: --\n{historyBlock}";
 
             if (equippedSeedCrop != null)
             {
                 activeField.EvaluatePlantingConditions(equippedSeedCrop, out string conditionDetail);
-                cropRequirementsText.text = $"Selected Seed: {equippedSeedCrop.CropName}\nPlanting Check: {conditionDetail}\n{equippedSeedCrop.GetFormattedRequirements()}";
+                activeField.EvaluateRotation(equippedSeedCrop, out _, out _, out string rotationPreview);
+                cropRequirementsText.text = $"Selected Seed: {equippedSeedCrop.CropName}\nPlanting Check: {conditionDetail}\nRotation Forecast: {rotationPreview}\n{equippedSeedCrop.GetFormattedRequirements()}";
             }
             else
                 cropRequirementsText.text = "Select a seed packet at the seed rack to view crop requirements.";
@@ -144,6 +154,22 @@ public class FieldDashboardManager : MonoBehaviour
             warningText.text = "Status: Optimal";
             warningText.color = Color.green;
         }
+    }
+
+    private string FormatCropHistory(FieldData field)
+    {
+        if (field.CropHistory == null || field.CropHistory.Count == 0)
+            return "Previous Crops: None recorded";
+
+        List<string> entries = new List<string>();
+        for (int i = 0; i < field.CropHistory.Count; i++)
+        {
+            CropHistoryRecord rec = field.CropHistory[i];
+            string outcome = rec.wasHarvested ? "Harvested" : "Cleared";
+            entries.Add($"{rec.seasonLabel}: {rec.cropName} ({outcome})");
+        }
+
+        return "Previous Crops:\n• " + string.Join("\n• ", entries);
     }
 
     private void OnDestroy()

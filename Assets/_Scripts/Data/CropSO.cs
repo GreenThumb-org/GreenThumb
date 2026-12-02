@@ -10,6 +10,15 @@ public enum SoilType
     HeavyClay
 }
 
+public enum CropFamily
+{
+    Cereal,
+    Legume,
+    RootTuber,
+    Brassica,
+    Other
+}
+
 [Serializable]
 public struct CropGrowthStage
 {
@@ -63,6 +72,26 @@ public class CropSO : ScriptableObject
     [SerializeField] private float heatStressTempC = 30f;
     [SerializeField] private float stressHealthPenaltyPerHour = 1.5f;
     [SerializeField] private float baseYieldKgHa = 6500f;
+
+    [Header("Crop Rotation & Carryover")]
+    [SerializeField] private CropFamily cropFamily = CropFamily.Cereal;
+    [Tooltip("Additional pest/disease risk per hour when this exact crop is repeated back-to-back")]
+    [SerializeField] private float repeatSameCropPestRiskPerHour = 0.15f;
+    [Tooltip("Additional pest/disease risk per hour when following a different crop of the same family")]
+    [SerializeField] private float repeatSameFamilyPestRiskPerHour = 0.08f;
+    [Tooltip("Multiplier on hourly nitrogen demand when repeated back-to-back (1.0 = no penalty)")]
+    [SerializeField] private float repeatNitrogenDemandMultiplier = 1.10f;
+    [Tooltip("Multiplier on hourly nitrogen demand when planted immediately after a Legume")]
+    [SerializeField] private float afterLegumeNitrogenMultiplier = 0.85f;
+    [Tooltip("Residual nitrogen (kg/ha) left in the soil when this crop is harvested")]
+    [SerializeField] private float postHarvestNitrogenCarryoverKgHa = 0f;
+
+    public CropFamily Family => cropFamily;
+    public float RepeatSameCropPestRiskPerHour => repeatSameCropPestRiskPerHour;
+    public float RepeatSameFamilyPestRiskPerHour => repeatSameFamilyPestRiskPerHour;
+    public float RepeatNitrogenDemandMultiplier => repeatNitrogenDemandMultiplier;
+    public float AfterLegumeNitrogenMultiplier => afterLegumeNitrogenMultiplier;
+    public float PostHarvestNitrogenCarryoverKgHa => postHarvestNitrogenCarryoverKgHa;
 
     [TextArea(2, 4)]
     [SerializeField] private string growingRequirements;

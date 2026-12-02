@@ -45,6 +45,14 @@ public class FieldData : MonoBehaviour, IInteractable
     [SerializeField] private float organicMatterPercent = 3.2f;
     [SerializeField] private float compactionGCm3 = 1.35f;
 
+    [Header("Rotation History")]
+    [SerializeField] private int maxHistoryEntries = 6;
+
+    private readonly List<CropHistoryRecord> cropHistory = new List<CropHistoryRecord>();
+
+    public IReadOnlyList<CropHistoryRecord> CropHistory => cropHistory;
+    public CropHistoryRecord LastGrownCrop => cropHistory.Count > 0 ? cropHistory[cropHistory.Count - 1] : null;
+
     [Header("Crop Inspection")]
     [SerializeField] private float cropInspectionDuration = 1.25f;
 
@@ -196,8 +204,26 @@ public class FieldData : MonoBehaviour, IInteractable
         return PlantingConditionStatus.Suitable;
     }
 
-    public void ClearField()
+    public void ClearField(bool wasHarvested = false)
     {
+        if (activeCrop != null)
+        {
+            cropHistory.Add(new CropHistoryRecord
+            {
+                crop = activeCrop,
+                cropName = activeCrop.CropName,
+                cropFamily = activeCrop.Family,
+                seasonLabel = GetCurrentSeasonLabel(),
+                wasHarvested = wasHarvested
+            });
+
+            if (cropHistory.Count > maxHistoryEntries)
+                cropHistory.RemoveAt(0);
+
+            if (wasHarvested && activeCrop.PostHarvestNitrogenCarryoverKgHa > 0f)
+                nitrogenLevelKgHa += activeCrop.PostHarvestNitrogenCarryoverKgHa;
+        }
+
         activeCrop = null;
         growthProgressPercent = 0f;
         isPrepared = false;
@@ -266,6 +292,13 @@ public class FieldData : MonoBehaviour, IInteractable
 
         if (!HasActiveCrop)
             return;
+
+        EvaluateRotation(activeCrop, out float rotationNitrogenMult, out float rotationPestRiskPerHour, out _);
+
+        nitrogenLevelKgHa = Mathf.Max(0f, nitrogenLevelKgHa - (activeCrop.NitrogenConsumptionPerHour * nitrogenMultiplier * rotationNitrogenMult * hoursElapsed));
+
+        float basePestChange = (weather.humidity > 75f && weather.temprature > 18f) ? 0.5f : -0.2f;
+        pestRiskPercent = Mathf.Clamp(pestRiskPercent + ((basePestChange + rotationPestRiskPerHour) * hoursElapsed), 0f, 100f);
 
         nitrogenLevelKgHa = Mathf.Max(0f, nitrogenLevelKgHa - (activeCrop.NitrogenConsumptionPerHour * nitrogenMultiplier * hoursElapsed));
 
@@ -558,6 +591,80 @@ public class FieldData : MonoBehaviour, IInteractable
             symptoms.Add("Dense, uniform canopy structure");
 
         return symptoms;
+    }
+
+    public void EvaluateRotation(CropSO candidateCrop, out float nitrogenDemandMultiplier, out float extraPestRiskPerHour, out string summary)
+    {
+        nitrogenDemandMultiplier = 1f;
+        extraPestRiskPerHour = 0f;
+
+        if (candidateCrop == null || cropHistory.Count == 0)
+        {
+            summary = "No prior crop history (Baseline demand & pest pressure)";
+            return;
+        }
+
+        CropHistoryRecord previous = cropHistory[cropHistory.Count - 1];
+        bool sameExactCrop = previous.crop == candidateCrop || previous.cropName == candidateCrop.CropName;
+        bool sameFamily = previous.cropFamily == candidateCrop.Family;
+
+        // Check if the same crop was also grown 2 seasons ago (compounding soil-borne pressure)
+        bool grownTwoSeasonsAgo = cropHistory.Count >= 2 &&
+            (cropHistory[cropHistory.Count - 2].crop == candidateCrop || cropHistory[cropHistory.Count - 2].cropName == candidateCrop.CropName);
+
+        List<string> notes = new List<string>();
+
+        if (sameExactCrop)
+        {
+            float compoundFactor = grownTwoSeasonsAgo ? 1.5f : 1f;
+            nitrogenDemandMultiplier = candidateCrop.RepeatNitrogenDemandMultiplier;
+            extraPestRiskPerHour = candidateCrop.RepeatSameCropPestRiskPerHour * compoundFactor;
+
+            if (extraPestRiskPerHour >= 0.4f)
+                notes.Add($"High continuous-crop disease/pest buildup (+{extraPestRiskPerHour:F2}%/hr)");
+            else if (extraPestRiskPerHour > 0f)
+                notes.Add($"Mild continuous-crop pest buildup (+{extraPestRiskPerHour:F2}%/hr)");
+
+            if (!Mathf.Approximately(nitrogenDemandMultiplier, 1f))
+                notes.Add($"N demand x{nitrogenDemandMultiplier:F2}");
+        }
+        else if (sameFamily)
+        {
+            extraPestRiskPerHour = candidateCrop.RepeatSameFamilyPestRiskPerHour;
+            if (extraPestRiskPerHour > 0f)
+                notes.Add($"Shared {candidateCrop.Family} pest/disease carryover (+{extraPestRiskPerHour:F2}%/hr)");
+        }
+        else if (previous.cropFamily == CropFamily.Legume && candidateCrop.Family != CropFamily.Legume)
+        {
+            nitrogenDemandMultiplier = candidateCrop.AfterLegumeNitrogenMultiplier;
+            extraPestRiskPerHour = -0.05f;
+            notes.Add($"Follows Legume ({previous.cropName}): N demand x{nitrogenDemandMultiplier:F2}, lower pest carryover");
+        }
+        else
+        {
+            extraPestRiskPerHour = -0.03f;
+            notes.Add($"Clean family break after {previous.cropName}");
+        }
+
+        summary = notes.Count > 0 ? string.Join("; ", notes) : "Neutral rotation";
+    }
+
+    private string GetCurrentSeasonLabel()
+    {
+        WeatherDataPoint weather = WeatherDataManager.Manager != null ? WeatherDataManager.Manager.CurrentDataPoint : null;
+        if (weather != null && System.DateTime.TryParseExact(weather.time, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out System.DateTime dt))
+        {
+            string season = dt.Month switch
+            {
+                3 or 4 or 5 => "Spring",
+                6 or 7 or 8 => "Summer",
+                9 or 10 or 11 => "Autumn",
+                _ => "Winter"
+            };
+            return $"{season} {dt.Year}";
+        }
+
+        return "Prior Season";
     }
 
     private void OnEnable()
