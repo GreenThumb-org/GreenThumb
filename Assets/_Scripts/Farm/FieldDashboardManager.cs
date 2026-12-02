@@ -127,7 +127,7 @@ public class FieldDashboardManager : MonoBehaviour
 
         soilStatsText.text = $"Soil: {activeField.SoilTypeName}\nMoisture: {activeField.SoilMoisture:F1}%\nNitrogen: {activeField.NitrogenLevel:F0} kg/ha";
 
-        WeatherDataPoint currentWeather = WeatherDataManager.Manager != null ? WeatherDataManager.Manager.CurrentDataPoint : null;
+        WeatherDataPoint currentWeather = WeatherDataManager.Instance != null ? WeatherDataManager.Instance.CurrentDataPoint : null;
 
         if (currentWeather != null)
             weatherStatsText.text = $"Condition: {currentWeather.weather}\nTemp: {currentWeather.temprature:F1} °C\nPrecip: {currentWeather.precipitation:F1} mm\nHumidity: {currentWeather.humidity:F0}%";

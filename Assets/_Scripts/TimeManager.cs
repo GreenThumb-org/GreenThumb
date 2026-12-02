@@ -40,10 +40,10 @@ public class TimeManager : MonoBehaviour
             yield break;
         }
 
-        if (WeatherDataManager.Manager == null || WeatherDataManager.Manager.WeatherDataPoints == null || WeatherDataManager.Manager.WeatherDataPoints.Length == 0)
+        if (WeatherDataManager.Instance == null || WeatherDataManager.Instance.WeatherDataPoints == null || WeatherDataManager.Instance.WeatherDataPoints.Length == 0)
             yield break;
 
-        WeatherDataManager.Manager.CurrentDataPoint = WeatherDataManager.Manager.WeatherDataPoints[0];
+        WeatherDataManager.Instance.CurrentDataPoint = WeatherDataManager.Instance.WeatherDataPoints[0];
 
         while (true)
         {
@@ -60,20 +60,22 @@ public class TimeManager : MonoBehaviour
                 timeStepCounter -= TimeProgressionUnit;
                 int nextTimeCounter = timeCounter + 1;
 
-                if (nextTimeCounter >= WeatherDataManager.Manager.WeatherDataPoints.Length)
+                if (nextTimeCounter >= WeatherDataManager.Instance.WeatherDataPoints.Length)
                     yield break;
 
-                WeatherDataPoint previousDataPoint = WeatherDataManager.Manager.WeatherDataPoints[timeCounter];
-                WeatherDataPoint nextDataPoint = WeatherDataManager.Manager.WeatherDataPoints[nextTimeCounter];
+                WeatherDataPoint previousDataPoint = WeatherDataManager.Instance.WeatherDataPoints[timeCounter];
+                WeatherDataPoint nextDataPoint = WeatherDataManager.Instance.WeatherDataPoints[nextTimeCounter];
 
                 if (!TryGetHoursElapsed(previousDataPoint, nextDataPoint, out float hoursElapsed))
                     yield break;
 
                 timeCounter = nextTimeCounter;
-                WeatherDataManager.Manager.CurrentDataPoint = nextDataPoint;
+                WeatherDataManager.Instance.CurrentDataPoint = nextDataPoint;
 
                 if (FieldManager.Instance != null)
                     FieldManager.Instance.SimulateAllFields(nextDataPoint, hoursElapsed);
+                if (WeatherVisualManager.Instance != null)
+                    WeatherVisualManager.Instance.UpdateParticleSystem();
             }
 
             yield return new WaitForSeconds(1f);

@@ -14,17 +14,17 @@ public class WeatherDataManager : MonoBehaviour
     private int SelectedYear = 2010;
 
 
-    public static WeatherDataManager Manager { get; private set; }
+    public static WeatherDataManager Instance { get; private set; }
     public WeatherDataPoint CurrentDataPoint;
 
     private void Awake()
     {
-        if (Manager != null && Manager != this)
+        if (Instance != null && Instance != this)
         {
             Destroy(gameObject);
         }
-        Manager = this;
-        DontDestroyOnLoad(Manager);
+        Instance = this;
+        DontDestroyOnLoad(Instance);
     }
 
     private void Start()
