@@ -33,7 +33,7 @@ public class CropSO : ScriptableObject
 {
     [Header("Organic Matter")]
     [Min(0f)] public float organicMatterInputPerHour = 0.001f;
-    [Min(0f)] public float fertilizerOrganicMatterInputPerHour;
+    [Min(0f)] public float fertilizerOrganicMatterInputPerHour = 0.005f;
 
     [Header("Identity & Visuals")]
     [SerializeField] private string cropName = "Wheat";
@@ -57,9 +57,9 @@ public class CropSO : ScriptableObject
     [Min(0f)] public float potassiumConsumptionPerHour;
 
     [Header("Nutrient Input (Fertilizer / Hour)")]
-    [Min(0f)] public float nitrogenInputPerHour;
-    [Min(0f)] public float phosphorusInputPerHour;
-    [Min(0f)] public float potassiumInputPerHour;
+    [Min(0f)] public float nitrogenInputPerHour = 15f;
+    [Min(0f)] public float phosphorusInputPerHour = 4f;
+    [Min(0f)] public float potassiumInputPerHour = 8f;
 
     [Header("Planting & Soil Suitability")]
     [Range(1, 12)][SerializeField] private int earliestPlantingMonth = 3;
