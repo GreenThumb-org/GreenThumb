@@ -72,6 +72,26 @@ public class FieldData : MonoBehaviour, IInteractable
     [Header("Harvesting")]
     [SerializeField] private float harvestDuration = 1.5f;
 
+    [Header("Crop Development & Yield (#28)")]
+    [Tooltip("Minimum simulation hours accumulated before running crop growth, stress, and weed updates.")]
+    [Min(1f)][SerializeField] private float cropDevelopmentIntervalHours = 3f;
+
+    private float pendingDevHours;
+    private float weightedTempSum;
+    private float weightedHumiditySum;
+    private float accumulatedPrecipMm;
+
+    private float totalSeasonHours;
+    private float droughtStressHours;
+    private float waterloggedStressHours;
+    private float heatStressHours;
+    private float coldStressHours;
+    private float nitrogenDeficitHours;
+    private float weedCompetitionHours;
+    private float legumeRotationBonusApplied;
+
+    public float EstimatedYieldKgHa => CalculateFinalYield(out _, out _);
+
     private readonly List<WeedPatch> activeWeedPatches = new List<WeedPatch>();
 
     [SerializeField] private List<CropGrowthStage> growthStages = new List<CropGrowthStage>();
@@ -183,6 +203,20 @@ public class FieldData : MonoBehaviour, IInteractable
         healthPercent = 100f;
         pestRiskPercent = 0f;
 
+        pendingDevHours = 0f;
+        weightedTempSum = 0f;
+        weightedHumiditySum = 0f;
+        accumulatedPrecipMm = 0f;
+
+        totalSeasonHours = 0f;
+        droughtStressHours = 0f;
+        waterloggedStressHours = 0f;
+        heatStressHours = 0f;
+        coldStressHours = 0f;
+        nitrogenDeficitHours = 0f;
+        weedCompetitionHours = 0f;
+        legumeRotationBonusApplied = 0f;
+
         SpawnCropVisual();
         return true;
     }
@@ -256,36 +290,10 @@ public class FieldData : MonoBehaviour, IInteractable
 
     public void ClearField(bool wasHarvested = false)
     {
-        if (activeCrop != null)
-        {
-            cropHistory.Add(new CropHistoryRecord
-            {
-                crop = activeCrop,
-                cropName = activeCrop.CropName,
-                cropFamily = activeCrop.Family,
-                seasonLabel = GetCurrentSeasonLabel(),
-                wasHarvested = wasHarvested
-            });
+        if (!HasActiveCrop)
+            return;
 
-            if (cropHistory.Count > maxHistoryEntries)
-                cropHistory.RemoveAt(0);
-
-            if (wasHarvested && activeCrop.PostHarvestNitrogenCarryoverKgHa > 0f)
-                nitrogenLevelKgHa += activeCrop.PostHarvestNitrogenCarryoverKgHa;
-        }
-
-        activeCrop = null;
-        growthProgressPercent = 0f;
-        overripeQualityPenalty = 0f;
-        isPrepared = false;
-        weedPressurePercent *= 0.25f;
-
-        observationHistory.Clear();
-        SyncWeedPatchVisuals();
-        UpdateGroundVisual();
-
-        if (spawnedCrop != null)
-            Destroy(spawnedCrop.gameObject);
+        FinalizeAndResetField(wasHarvested);
     }
 
     private void UpdateGroundVisual()
@@ -331,32 +339,12 @@ public class FieldData : MonoBehaviour, IInteractable
         if (weather == null)
             return;
 
-        CropGrowthStage currentStage = HasActiveCrop ? activeCrop.GetCurrentStage(growthProgressPercent) : default;
-        float waterMultiplier = HasActiveCrop ? currentStage.waterDemandMultiplier : 0f;
-        float nitrogenMultiplier = HasActiveCrop ? currentStage.nitrogenDemandMultiplier : 0f;
-
-        if (weather.temprature > 6f && soilMoisturePercent > 20f)
-        {
-            float tempFactor = Mathf.Clamp01((weather.temprature - 6f) / 18f);
-            float moistureFactor = Mathf.Clamp01(soilMoisturePercent / 60f);
-            float canopyShadingFactor = HasActiveCrop ? Mathf.Lerp(1f, 0.25f, growthProgressPercent / 100f) : 1.15f;
-            float weedGrowthPerHour = 0.65f * tempFactor * moistureFactor * canopyShadingFactor;
-
-            weedPressurePercent = Mathf.Clamp(weedPressurePercent + (weedGrowthPerHour * hoursElapsed), 0f, 100f);
-        }
-
-        SyncWeedPatchVisuals();
-
-        float weedCompetitionRatio = weedPressurePercent / 100f;
-
+        // 1. Immediate soil hydrology (rainfall & drainage)
         GetSoilHydrology(out float intakeFactor, out float fieldCapacity, out float drainageRatePerHour, out float evapMultiplier);
 
         float evaporation = Mathf.Max(0f, weather.temprature * 0.06f) * (1f - (weather.humidity / 100f)) * evapMultiplier * hoursElapsed;
-        float cropWaterUse = HasActiveCrop ? activeCrop.WaterConsumptionPerHour * waterMultiplier * hoursElapsed : 0f;
-        float weedWaterUse = weedCompetitionRatio * 0.25f * hoursElapsed;
         float rainfallGain = Mathf.Max(0f, weather.precipitation) * 1.5f * intakeFactor;
-
-        soilMoisturePercent = Mathf.Clamp(soilMoisturePercent + rainfallGain - evaporation - cropWaterUse - weedWaterUse, 0f, 100f);
+        soilMoisturePercent = Mathf.Clamp(soilMoisturePercent + rainfallGain - evaporation, 0f, 100f);
 
         if (soilMoisturePercent > fieldCapacity)
         {
@@ -364,39 +352,114 @@ public class FieldData : MonoBehaviour, IInteractable
             soilMoisturePercent -= drained;
         }
 
-        float weedNitrogenUse = weedCompetitionRatio * 0.20f * hoursElapsed;
-        float cropNitrogenUse = HasActiveCrop ? activeCrop.NitrogenConsumptionPerHour * nitrogenMultiplier * hoursElapsed : 0f;
-        nitrogenLevelKgHa = Mathf.Max(0f, nitrogenLevelKgHa - cropNitrogenUse - weedNitrogenUse);
+        // 2. Accumulate weather over suitable intervals for crop/weed/nutrient updates
+        pendingDevHours += hoursElapsed;
+        weightedTempSum += weather.temprature * hoursElapsed;
+        weightedHumiditySum += weather.humidity * hoursElapsed;
+        accumulatedPrecipMm += Mathf.Max(0f, weather.precipitation);
+
+        if (pendingDevHours < cropDevelopmentIntervalHours)
+            return;
+
+        float avgTemp = weightedTempSum / pendingDevHours;
+        float avgHumidity = weightedHumiditySum / pendingDevHours;
+        float intervalHours = pendingDevHours;
+
+        pendingDevHours = 0f;
+        weightedTempSum = 0f;
+        weightedHumiditySum = 0f;
+        accumulatedPrecipMm = 0f;
+
+        RunCropDevelopmentStep(avgTemp, avgHumidity, intervalHours);
+    }
+
+    private void RunCropDevelopmentStep(float avgTempC, float avgHumidity, float intervalHours)
+    {
+        CropGrowthStage currentStage = HasActiveCrop ? activeCrop.GetCurrentStage(growthProgressPercent) : default;
+        float waterMultiplier = HasActiveCrop ? currentStage.waterDemandMultiplier : 0f;
+        float nitrogenMultiplier = HasActiveCrop ? currentStage.nitrogenDemandMultiplier : 0f;
+
+        // Weed emergence & growth
+        if (avgTempC > 6f && soilMoisturePercent > 20f)
+        {
+            float tempFactor = Mathf.Clamp01((avgTempC - 6f) / 18f);
+            float moistureFactor = Mathf.Clamp01(soilMoisturePercent / 60f);
+            float canopyShadingFactor = HasActiveCrop ? Mathf.Lerp(1f, 0.25f, Mathf.Clamp01(growthProgressPercent / 100f)) : 1.15f;
+            float weedGrowthPerHour = 0.65f * tempFactor * moistureFactor * canopyShadingFactor;
+
+            weedPressurePercent = Mathf.Clamp(weedPressurePercent + (weedGrowthPerHour * intervalHours), 0f, 100f);
+        }
+
+        SyncWeedPatchVisuals();
+
+        float weedCompetitionRatio = weedPressurePercent / 100f;
+
+        // Crop & weed water/nitrogen consumption
+        float cropWaterUse = HasActiveCrop ? activeCrop.WaterConsumptionPerHour * waterMultiplier * intervalHours : 0f;
+        float weedWaterUse = weedCompetitionRatio * 0.25f * intervalHours;
+        soilMoisturePercent = Mathf.Clamp(soilMoisturePercent - cropWaterUse - weedWaterUse, 0f, 100f);
+
+        float weedNitrogenUse = weedCompetitionRatio * 0.20f * intervalHours;
+        nitrogenLevelKgHa = Mathf.Max(0f, nitrogenLevelKgHa - weedNitrogenUse);
 
         if (!HasActiveCrop)
             return;
 
+        totalSeasonHours += intervalHours;
+
         EvaluateRotation(activeCrop, out float rotationNitrogenMult, out float rotationPestRiskPerHour, out _);
+        if (rotationNitrogenMult < 1f)
+            legumeRotationBonusApplied = 1f - rotationNitrogenMult;
 
-        nitrogenLevelKgHa = Mathf.Max(0f, nitrogenLevelKgHa - (activeCrop.NitrogenConsumptionPerHour * nitrogenMultiplier * rotationNitrogenMult * hoursElapsed));
+        nitrogenLevelKgHa = Mathf.Max(0f, nitrogenLevelKgHa - (activeCrop.NitrogenConsumptionPerHour * nitrogenMultiplier * rotationNitrogenMult * intervalHours));
 
-        float basePestChange = (weather.humidity > 75f && weather.temprature > 18f) ? 0.5f : -0.2f;
-        pestRiskPercent = Mathf.Clamp(pestRiskPercent + ((basePestChange + rotationPestRiskPerHour) * hoursElapsed), 0f, 100f);
+        float basePestChange = (avgHumidity > 75f && avgTempC > 18f) ? 0.5f : -0.2f;
+        pestRiskPercent = Mathf.Clamp(pestRiskPercent + ((basePestChange + rotationPestRiskPerHour) * intervalHours), 0f, 100f);
 
-        nitrogenLevelKgHa = Mathf.Max(0f, nitrogenLevelKgHa - (activeCrop.NitrogenConsumptionPerHour * nitrogenMultiplier * hoursElapsed));
+        // Track seasonal condition hours & apply stress
+        TrackConditionExposure(avgTempC, intervalHours);
+        ApplyStress(avgTempC, intervalHours);
 
-        if (weather.humidity > 75f && weather.temprature > 18f)
-            pestRiskPercent = Mathf.Clamp(pestRiskPercent + (0.5f * hoursElapsed), 0f, 100f);
-        else
-            pestRiskPercent = Mathf.Clamp(pestRiskPercent - (0.2f * hoursElapsed), 0f, 100f);
+        // Temperature efficiency curve (optimal within OptimalTempRangeC, slower when cool or excessively hot)
+        float tempEfficiency = 1f;
+        if (avgTempC < activeCrop.OptimalTempRangeC.x)
+            tempEfficiency = Mathf.Lerp(0.45f, 1f, Mathf.InverseLerp(activeCrop.BaseTempC, activeCrop.OptimalTempRangeC.x, avgTempC));
+        else if (avgTempC > activeCrop.OptimalTempRangeC.y)
+            tempEfficiency = Mathf.Lerp(1f, 0.50f, Mathf.InverseLerp(activeCrop.OptimalTempRangeC.y, activeCrop.HeatStressTempC + 5f, avgTempC));
 
-        ApplyStress(weather.temprature, hoursElapsed);
-
+        // Nutrient & moisture development modifiers
+        float nitrogenRatio = activeCrop.RequiredNitrogenKgHa > 0f ? Mathf.Clamp01(nitrogenLevelKgHa / (activeCrop.RequiredNitrogenKgHa * 0.5f)) : 1f;
+        float nutrientGrowthFactor = Mathf.Lerp(0.55f, 1f, nitrogenRatio);
         float stressGrowthFactor = healthPercent <= 0f ? 0f : Mathf.Lerp(0.35f, 1f, healthPercent / 100f);
         float weedGrowthPenalty = Mathf.Lerp(1f, 0.60f, weedCompetitionRatio);
-        float gddEarned = Mathf.Max(0f, weather.temprature - activeCrop.BaseTempC) * (hoursElapsed / 24f);
-        float growthStep = (gddEarned / activeCrop.RequiredGDD) * 100f * stressGrowthFactor * weedGrowthPenalty;
+
+        float gddEarned = Mathf.Max(0f, avgTempC - activeCrop.BaseTempC) * (intervalHours / 24f);
+        float growthStep = (gddEarned / activeCrop.RequiredGDD) * 100f * tempEfficiency * nutrientGrowthFactor * stressGrowthFactor * weedGrowthPenalty;
         growthProgressPercent = Mathf.Clamp(growthProgressPercent + growthStep, 0f, 150f);
 
         if (growthProgressPercent > activeCrop.MaxOptimalMaturityPercent && activeCrop.OverripeQualityLossPerHour > 0f)
-            overripeQualityPenalty = Mathf.Clamp(overripeQualityPenalty + (activeCrop.OverripeQualityLossPerHour * hoursElapsed), 0f, 100f);
+            overripeQualityPenalty = Mathf.Clamp(overripeQualityPenalty + (activeCrop.OverripeQualityLossPerHour * intervalHours), 0f, 100f);
 
         UpdateCropVisualScale();
+    }
+
+    private void TrackConditionExposure(float avgTempC, float intervalHours)
+    {
+        if (soilMoisturePercent < activeCrop.OptimalMoistureRange.x)
+            droughtStressHours += intervalHours;
+        else if (soilMoisturePercent > activeCrop.OptimalMoistureRange.y)
+            waterloggedStressHours += intervalHours;
+
+        if (avgTempC > activeCrop.HeatStressTempC)
+            heatStressHours += intervalHours;
+        else if (avgTempC < activeCrop.OptimalTempRangeC.x)
+            coldStressHours += intervalHours;
+
+        if (nitrogenLevelKgHa < activeCrop.RequiredNitrogenKgHa * 0.35f)
+            nitrogenDeficitHours += intervalHours;
+
+        if (weedPressurePercent > 35f)
+            weedCompetitionHours += intervalHours;
     }
 
     private void ApplyStress(float currentTempC, float hoursElapsed)
@@ -651,7 +714,7 @@ public class FieldData : MonoBehaviour, IInteractable
         else if (context.EquippedItem.ToolType == ToolType.SeedPacket && context.EquippedItem.IsSeed)
             TryPlantCrop(context.EquippedItem.AssociatedCrop);
         else if (context.EquippedItem.ToolType == ToolType.HarvestTool && CanInteract(context.EquippedItem))
-            ClearField(true);
+            TryHarvestCrop(out _);
     }
 
     public CropObservationRecord RecordCropObservation()
@@ -965,6 +1028,272 @@ public class FieldData : MonoBehaviour, IInteractable
             default:
                 return "No Crop";
         }
+    }
+
+    public float CalculateFinalYield(out float yieldPotentialPercent, out List<string> mainFactors)
+    {
+        mainFactors = new List<string>();
+
+        if (!HasActiveCrop || healthPercent <= 0f)
+        {
+            yieldPotentialPercent = 0f;
+            if (HasActiveCrop && healthPercent <= 0f)
+                mainFactors.Add("Crop failure (0% plant health)");
+            return 0f;
+        }
+
+        float safeSeasonHours = Mathf.Max(1f, totalSeasonHours);
+
+        // 1. Crop health / vigor multiplier
+        float healthMult = Mathf.Lerp(0.15f, 1f, healthPercent / 100f);
+        if (healthPercent < 80f)
+            mainFactors.Add($"Reduced canopy health ({healthPercent:F0}% vigor)");
+
+        // 2. Water balance history (drought & waterlogging exposure)
+        float droughtRatio = Mathf.Clamp01(droughtStressHours / safeSeasonHours);
+        float waterlogRatio = Mathf.Clamp01(waterloggedStressHours / safeSeasonHours);
+        float waterMult = Mathf.Clamp(1f - (droughtRatio * 0.35f) - (waterlogRatio * 0.30f), 0.45f, 1f);
+
+        if (droughtRatio >= 0.15f)
+            mainFactors.Add($"Drought stress ({droughtStressHours:F0}h below optimal moisture)");
+        if (waterlogRatio >= 0.15f)
+            mainFactors.Add($"Waterlogging ({waterloggedStressHours:F0}h excess moisture)");
+
+        // 3. Temperature exposure (heat & cold)
+        float heatRatio = Mathf.Clamp01(heatStressHours / safeSeasonHours);
+        float coldRatio = Mathf.Clamp01(coldStressHours / safeSeasonHours);
+        float tempMult = Mathf.Clamp(1f - (heatRatio * 0.30f) - (coldRatio * 0.15f), 0.50f, 1f);
+
+        if (heatRatio >= 0.12f)
+            mainFactors.Add($"Heat stress ({heatStressHours:F0}h above {activeCrop.HeatStressTempC:F0}°C)");
+        if (coldRatio >= 0.25f)
+            mainFactors.Add($"Cool growing temperatures ({coldStressHours:F0}h below optimal)");
+
+        // 4. Soil nutrients & soil texture suitability
+        float nitrogenExposurePenalty = Mathf.Clamp01(nitrogenDeficitHours / safeSeasonHours) * 0.25f;
+        float currentNitrogenFactor = activeCrop.RequiredNitrogenKgHa > 0f
+            ? Mathf.Lerp(0.75f, 1.05f, Mathf.Clamp01(nitrogenLevelKgHa / activeCrop.RequiredNitrogenKgHa))
+            : 1f;
+        float soilMult = IsSoilPreferredForActiveCrop() ? 1f : activeCrop.NonPreferredSoilYieldMultiplier;
+        float nutrientAndSoilMult = Mathf.Clamp((currentNitrogenFactor - nitrogenExposurePenalty) * soilMult, 0.45f, 1.08f);
+
+        if (nitrogenDeficitHours / safeSeasonHours >= 0.15f || nitrogenLevelKgHa < activeCrop.RequiredNitrogenKgHa * 0.35f)
+            mainFactors.Add($"Nitrogen limitation ({nitrogenLevelKgHa:F0} kg/ha remaining)");
+        if (!IsSoilPreferredForActiveCrop() && soilType != null)
+            mainFactors.Add($"Suboptimal soil texture ({soilType.soilName})");
+        if (legumeRotationBonusApplied > 0f)
+            mainFactors.Add($"Legume rotation nitrogen benefit (-{legumeRotationBonusApplied * 100f:F0}% N demand)");
+
+        // 5. Weed competition
+        float weedRatio = Mathf.Clamp01(weedCompetitionHours / safeSeasonHours);
+        float weedMult = Mathf.Lerp(1f, 0.65f, weedRatio);
+        if (weedRatio >= 0.15f || weedPressurePercent >= 40f)
+            mainFactors.Add($"Weed competition ({weedPressurePercent:F0}% current cover)");
+
+        // 6. Harvest timing window (#29 integration)
+        float timingMult = 1f;
+        HarvestWindowStatus status = GetMaturityStatus();
+        if (status == HarvestWindowStatus.ApproachingMaturity)
+        {
+            timingMult = Mathf.Clamp(growthProgressPercent / 100f, 0.75f, 0.99f);
+            mainFactors.Add($"Early harvest ({growthProgressPercent:F0}% maturity)");
+        }
+        else if (status == HarvestWindowStatus.Overripe && activeCrop.OverripeQualityLossPerHour > 0f)
+        {
+            float excessPct = growthProgressPercent - activeCrop.MaxOptimalMaturityPercent;
+            timingMult = Mathf.Clamp(1f - (excessPct * 0.005f), 0.70f, 1f);
+            mainFactors.Add($"Overripe harvest shatter/loss ({growthProgressPercent:F0}% maturity)");
+        }
+
+        float combinedMultiplier = Mathf.Clamp(healthMult * waterMult * tempMult * nutrientAndSoilMult * weedMult * timingMult, 0f, 1.15f);
+        yieldPotentialPercent = combinedMultiplier * 100f;
+        float finalYieldKgHa = activeCrop.BaseYieldKgHa * combinedMultiplier;
+
+        if (mainFactors.Count == 0)
+            mainFactors.Add("Favorable weather, soil moisture, and nutrient supply");
+
+        return finalYieldKgHa;
+    }
+
+    private bool IsSoilPreferredForActiveCrop()
+    {
+        if (activeCrop == null || soilType == null)
+            return true;
+
+        if (activeCrop.PreferredSoilType != null)
+            return activeCrop.PreferredSoilType == soilType;
+
+        string normalizedFieldSoil = soilType.soilType.ToString();
+        string normalizedPreferred = activeCrop.PreferredSoil.ToString();
+        return string.Equals(normalizedFieldSoil, normalizedPreferred, System.StringComparison.OrdinalIgnoreCase);
+    }
+
+    public float CalculateCropQuality(out string qualityGrade, out List<string> qualityFactors)
+    {
+        qualityFactors = new List<string>();
+
+        if (!HasActiveCrop || healthPercent <= 0f)
+        {
+            qualityGrade = "Failed";
+            if (HasActiveCrop && healthPercent <= 0f)
+                qualityFactors.Add("Necrotic / dead crop tissue");
+            return 0f;
+        }
+
+        float quality = 100f;
+        float safeSeasonHours = Mathf.Max(1f, totalSeasonHours);
+
+        HarvestWindowStatus status = GetMaturityStatus();
+        if (status == HarvestWindowStatus.ApproachingMaturity)
+        {
+            float earlyPenalty = (100f - growthProgressPercent) * 1.2f;
+            quality -= earlyPenalty;
+            qualityFactors.Add($"Harvested early ({growthProgressPercent:F0}% maturity, -{earlyPenalty:F0}%)");
+        }
+        else if (status == HarvestWindowStatus.Overripe && overripeQualityPenalty > 0f)
+        {
+            quality -= overripeQualityPenalty;
+            qualityFactors.Add($"Overripe field deterioration (-{overripeQualityPenalty:F0}%)");
+        }
+
+        if (pestRiskPercent >= 15f)
+        {
+            float pestPenalty = pestRiskPercent * 0.30f;
+            quality -= pestPenalty;
+            qualityFactors.Add($"Insect/pest feeding damage (-{pestPenalty:F0}%)");
+        }
+
+        if (healthPercent < 85f)
+        {
+            float healthPenalty = (100f - healthPercent) * 0.35f;
+            quality -= healthPenalty;
+            qualityFactors.Add($"Stress-weakened stand ({healthPercent:F0}% vigor, -{healthPenalty:F0}%)");
+        }
+
+        float droughtRatio = Mathf.Clamp01(droughtStressHours / safeSeasonHours);
+        if (droughtRatio >= 0.20f)
+        {
+            float droughtPenalty = droughtRatio * 18f;
+            quality -= droughtPenalty;
+            qualityFactors.Add($"Drought shriveling (-{droughtPenalty:F0}%)");
+        }
+
+        float waterlogRatio = Mathf.Clamp01(waterloggedStressHours / safeSeasonHours);
+        if (waterlogRatio >= 0.20f)
+        {
+            float waterlogPenalty = waterlogRatio * 15f;
+            quality -= waterlogPenalty;
+            qualityFactors.Add($"Excess moisture rot/blemishes (-{waterlogPenalty:F0}%)");
+        }
+
+        quality = Mathf.Clamp(quality, 0f, 100f);
+
+        if (quality >= 85f)
+            qualityGrade = "Grade A (Premium)";
+        else if (quality >= 65f)
+            qualityGrade = "Grade B (Standard)";
+        else if (quality >= 40f)
+            qualityGrade = "Grade C (Processing)";
+        else
+            qualityGrade = "Below Grade (Feed/Cull)";
+
+        if (qualityFactors.Count == 0)
+            qualityFactors.Add("Optimal harvest maturity and low stress exposure");
+
+        return quality;
+    }
+
+    public bool TryHarvestCrop(out CropHistoryRecord harvestRecord)
+    {
+        harvestRecord = null;
+
+        if (!HasActiveCrop || !IsInHarvestWindow)
+            return false;
+
+        harvestRecord = FinalizeAndResetField(true);
+        return harvestRecord != null;
+    }
+
+    private CropHistoryRecord FinalizeAndResetField(bool wasHarvested)
+    {
+        if (pendingDevHours > 0f)
+        {
+            RunCropDevelopmentStep(weightedTempSum / pendingDevHours, weightedHumiditySum / pendingDevHours, pendingDevHours);
+            pendingDevHours = 0f;
+            weightedTempSum = 0f;
+            weightedHumiditySum = 0f;
+            accumulatedPrecipMm = 0f;
+        }
+
+        float finalYield = 0f;
+        float yieldPct = 0f;
+        float finalQuality = 0f;
+        string qualityGrade = "N/A";
+        List<string> yieldFactors;
+        List<string> qualityFactors;
+
+        if (wasHarvested)
+        {
+            finalYield = CalculateFinalYield(out yieldPct, out yieldFactors);
+            finalQuality = CalculateCropQuality(out qualityGrade, out qualityFactors);
+        }
+        else
+        {
+            yieldFactors = new List<string> { "Field cleared prior to harvest" };
+            qualityFactors = new List<string> { "Not harvested" };
+        }
+
+        CropHistoryRecord record = new CropHistoryRecord
+        {
+            crop = activeCrop,
+            cropName = activeCrop.CropName,
+            cropFamily = activeCrop.Family,
+            seasonLabel = GetCurrentSeasonLabel(),
+            harvestTimingLabel = HarvestWindowLabel,
+            wasHarvested = wasHarvested,
+            finalYieldKgHa = finalYield,
+            yieldPotentialPercent = yieldPct,
+            qualityScorePercent = finalQuality,
+            qualityGrade = qualityGrade,
+            mainYieldFactors = yieldFactors,
+            qualityFactors = qualityFactors
+        };
+
+        cropHistory.Add(record);
+        if (cropHistory.Count > maxHistoryEntries)
+            cropHistory.RemoveAt(0);
+
+        if (wasHarvested && activeCrop.PostHarvestNitrogenCarryoverKgHa > 0f)
+            nitrogenLevelKgHa += activeCrop.PostHarvestNitrogenCarryoverKgHa;
+
+        activeCrop = null;
+        growthProgressPercent = 0f;
+        overripeQualityPenalty = 0f;
+        healthPercent = 100f;
+        pestRiskPercent = 0f;
+        isPrepared = false;
+
+        totalSeasonHours = 0f;
+        droughtStressHours = 0f;
+        waterloggedStressHours = 0f;
+        heatStressHours = 0f;
+        coldStressHours = 0f;
+        nitrogenDeficitHours = 0f;
+        weedCompetitionHours = 0f;
+        legumeRotationBonusApplied = 0f;
+
+        observationHistory.Clear();
+        weedPressurePercent *= 0.25f;
+        SyncWeedPatchVisuals();
+        UpdateGroundVisual();
+
+        if (spawnedCrop != null)
+        {
+            Destroy(spawnedCrop.gameObject);
+            spawnedCrop = null;
+        }
+
+        return record;
     }
 
     private void OnEnable()

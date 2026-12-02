@@ -97,7 +97,9 @@ public class FieldDashboardManager : MonoBehaviour
         {
             activeField.EvaluateRotation(activeField.ActiveCrop, out _, out _, out string activeRotationNote);
             float estYield = activeField.CalculateFinalYield(out float estPct, out _);
-            cropInfoText.text = $"Crop: {activeField.CropType}\n" + $"Stage: {activeField.GrowthStage} ({activeField.GrowthProgress:F1}%)\n" + $"Maturity: {activeField.HarvestWindowLabel}\n" + $"Est. Yield: {estYield:F0} kg/ha ({estPct:F0}%)\n" + $"Health: {activeField.Health:F1}%\n" + $"Rotation: {activeRotationNote}\n" + $"{historyBlock}";
+            float estQuality = activeField.CalculateCropQuality(out string estGrade, out _);
+
+            cropInfoText.text = $"Crop: {activeField.CropType}\n" + $"Stage: {activeField.GrowthStage} ({activeField.GrowthProgress:F1}%)\n" + $"Maturity: {activeField.HarvestWindowLabel}\n" + $"Est. Yield: {estYield:F0} kg/ha ({estPct:F0}%) | Est. Quality: {estQuality:F0}% [{estGrade}]\n" + $"Health: {activeField.Health:F1}%\n" + $"Rotation: {activeRotationNote}\n" + $"{historyBlock}";
             cropRequirementsText.text = activeField.ActiveCrop.GetFormattedRequirements();
         }
         else if (!activeField.IsPrepared)
@@ -169,7 +171,7 @@ public class FieldDashboardManager : MonoBehaviour
             string factorSummary = (rec.mainYieldFactors != null && rec.mainYieldFactors.Count > 0) ? string.Join(", ", rec.mainYieldFactors) : "No factors recorded";
 
             if (rec.wasHarvested)
-                entries.Add($"{rec.seasonLabel}: {rec.cropName} — {rec.finalYieldKgHa:F0} kg/ha ({rec.yieldPotentialPercent:F0}%)\n   Factors: {factorSummary}");
+                entries.Add($"{rec.seasonLabel}: {rec.cropName} — {rec.finalYieldKgHa:F0} kg/ha ({rec.yieldPotentialPercent:F0}%) | " + $"Quality: {rec.qualityScorePercent:F0}% [{rec.qualityGrade}]\n" + $"   Factors: {factorSummary}");
             else
                 entries.Add($"{rec.seasonLabel}: {rec.cropName} (Cleared — {factorSummary})");
         }
