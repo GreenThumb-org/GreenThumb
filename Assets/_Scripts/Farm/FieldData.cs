@@ -54,6 +54,17 @@ public class FieldData : MonoBehaviour, IInteractable
     [SerializeField] private float pHValue = 6.8f;
     [SerializeField] private float compactionGCm3 = 1.35f;
 
+    [Header("Weed Management (#40)")]
+    [Range(0f, 100f)][SerializeField] private float weedPressurePercent = 15f;
+    [SerializeField] private int maxWeedPatches = 3;
+    [SerializeField] private float weedRemovalDuration = 0.8f;
+    [SerializeField] private GameObject weedPatchPrefab;
+
+    private readonly List<WeedPatch> activeWeedPatches = new List<WeedPatch>();
+
+    public float WeedPressure => weedPressurePercent;
+    public int ActiveWeedPatchCount => activeWeedPatches.Count;
+
     [Header("Rotation History")]
     [SerializeField] private int maxHistoryEntries = 6;
 
@@ -121,6 +132,8 @@ public class FieldData : MonoBehaviour, IInteractable
     {
         if (FieldManager.Instance != null)
             FieldManager.Instance.RegisterField(this);
+
+        SyncWeedPatchVisuals();
     }
 
     public bool TryPrepareField()
@@ -129,6 +142,8 @@ public class FieldData : MonoBehaviour, IInteractable
             return false;
 
         isPrepared = true;
+        weedPressurePercent = 0f;
+        ClearAllWeedPatches();
         UpdateGroundVisual();
         return true;
     }
@@ -241,6 +256,8 @@ public class FieldData : MonoBehaviour, IInteractable
         growthProgressPercent = 0f;
         isPrepared = false;
         observationHistory.Clear();
+        SyncWeedPatchVisuals();
+        weedPressurePercent *= 0.25f;
         UpdateGroundVisual();
 
         if (spawnedCrop != null)
@@ -291,19 +308,38 @@ public class FieldData : MonoBehaviour, IInteractable
         float waterMultiplier = HasActiveCrop ? currentStage.waterDemandMultiplier : 0f;
         float nitrogenMultiplier = HasActiveCrop ? currentStage.nitrogenDemandMultiplier : 0f;
 
+        if (weather.temprature > 6f && soilMoisturePercent > 20f)
+        {
+            float tempFactor = Mathf.Clamp01((weather.temprature - 6f) / 18f);
+            float moistureFactor = Mathf.Clamp01(soilMoisturePercent / 60f);
+            float canopyShadingFactor = HasActiveCrop ? Mathf.Lerp(1f, 0.25f, growthProgressPercent / 100f) : 1.15f;
+            float weedGrowthPerHour = 0.65f * tempFactor * moistureFactor * canopyShadingFactor;
+
+            weedPressurePercent = Mathf.Clamp(weedPressurePercent + (weedGrowthPerHour * hoursElapsed), 0f, 100f);
+        }
+
+        SyncWeedPatchVisuals();
+
+        float weedCompetitionRatio = weedPressurePercent / 100f;
+
         GetSoilHydrology(out float intakeFactor, out float fieldCapacity, out float drainageRatePerHour, out float evapMultiplier);
 
         float evaporation = Mathf.Max(0f, weather.temprature * 0.06f) * (1f - (weather.humidity / 100f)) * evapMultiplier * hoursElapsed;
         float cropWaterUse = HasActiveCrop ? activeCrop.WaterConsumptionPerHour * waterMultiplier * hoursElapsed : 0f;
+        float weedWaterUse = weedCompetitionRatio * 0.25f * hoursElapsed;
         float rainfallGain = Mathf.Max(0f, weather.precipitation) * 1.5f * intakeFactor;
 
-        soilMoisturePercent = Mathf.Clamp(soilMoisturePercent + rainfallGain - evaporation - cropWaterUse, 0f, 100f);
+        soilMoisturePercent = Mathf.Clamp(soilMoisturePercent + rainfallGain - evaporation - cropWaterUse - weedWaterUse, 0f, 100f);
 
         if (soilMoisturePercent > fieldCapacity)
         {
             float drained = Mathf.Min(soilMoisturePercent - fieldCapacity, drainageRatePerHour * hoursElapsed);
             soilMoisturePercent -= drained;
         }
+
+        float weedNitrogenUse = weedCompetitionRatio * 0.20f * hoursElapsed;
+        float cropNitrogenUse = HasActiveCrop ? activeCrop.NitrogenConsumptionPerHour * nitrogenMultiplier * hoursElapsed : 0f;
+        nitrogenLevelKgHa = Mathf.Max(0f, nitrogenLevelKgHa - cropNitrogenUse - weedNitrogenUse);
 
         if (!HasActiveCrop)
             return;
@@ -325,8 +361,9 @@ public class FieldData : MonoBehaviour, IInteractable
         ApplyStress(weather.temprature, hoursElapsed);
 
         float stressGrowthFactor = healthPercent <= 0f ? 0f : Mathf.Lerp(0.35f, 1f, healthPercent / 100f);
+        float weedGrowthPenalty = Mathf.Lerp(1f, 0.60f, weedCompetitionRatio);
         float gddEarned = Mathf.Max(0f, weather.temprature - activeCrop.BaseTempC) * (hoursElapsed / 24f);
-        float growthStep = (gddEarned / activeCrop.RequiredGDD) * 100f * stressGrowthFactor;
+        float growthStep = (gddEarned / activeCrop.RequiredGDD) * 100f * stressGrowthFactor * weedGrowthPenalty;
         growthProgressPercent = Mathf.Clamp(growthProgressPercent + growthStep, 0f, 100f);
 
         UpdateCropVisualScale();
@@ -340,7 +377,7 @@ public class FieldData : MonoBehaviour, IInteractable
             return;
         }
 
-        bool isStressed = currentTempC > activeCrop.HeatStressTempC || soilMoisturePercent < activeCrop.OptimalMoistureRange.x || soilMoisturePercent > activeCrop.OptimalMoistureRange.y || nitrogenLevelKgHa < activeCrop.RequiredNitrogenKgHa * 0.25f;
+        bool isStressed = currentTempC > activeCrop.HeatStressTempC || soilMoisturePercent < activeCrop.OptimalMoistureRange.x || soilMoisturePercent > activeCrop.OptimalMoistureRange.y || nitrogenLevelKgHa < activeCrop.RequiredNitrogenKgHa * 0.25f || weedPressurePercent > 70f;
 
         if (isStressed)
             healthPercent = Mathf.Clamp(healthPercent - (activeCrop.StressHealthPenaltyPerHour * hoursElapsed), 0f, 100f);
@@ -408,7 +445,7 @@ public class FieldData : MonoBehaviour, IInteractable
             case ToolType.FertilizerSpreader:
                 return nitrogenLevelKgHa < maxNitrogenKgHa;
             case ToolType.HandHoe:
-                return true;
+                return false;
             case ToolType.SeedPacket:
                 if (!isPrepared || HasActiveCrop || !equippedItem.IsSeed)
                     return false;
@@ -485,6 +522,14 @@ public class FieldData : MonoBehaviour, IInteractable
                 return $"Soil Nutrients Saturated (N: {nitrogenLevelKgHa:F0} kg/ha)\n{inspectHint}";
 
             return $"[Hold LMB] Fertilize {fieldName} (N: {nitrogenLevelKgHa:F0} kg/ha | P: {phosphorusMgKg:F0} | K: {potassiumMgKg:F0})\n{inspectHint}";
+        }
+
+        if (equippedItem.ToolType == ToolType.HandHoe)
+        {
+            if (activeWeedPatches.Count > 0)
+                return $"Aim directly at a weed patch ({activeWeedPatches.Count} active) to hoe\n{inspectHint}";
+
+            return $"No weed patches present\n{inspectHint}";
         }
 
         if (!CanInteract(equippedItem))
@@ -586,6 +631,16 @@ public class FieldData : MonoBehaviour, IInteractable
         else
             pestObs = $"{pestCountPerTenLeaves} insects / 10 leaves — Heavy foliar chewing, webbing, and larval clusters";
 
+        string weedObs;
+        if (weedPressurePercent < 15f && activeWeedPatches.Count == 0)
+            weedObs = $"Minimal ({weedPressurePercent:F0}%) — Clean seedbed, no established patches";
+        else if (weedPressurePercent < 45f)
+            weedObs = $"Light ({weedPressurePercent:F0}%, {activeWeedPatches.Count} patch) — Scattered inter-row emergence";
+        else if (weedPressurePercent < 75f)
+            weedObs = $"Moderate ({weedPressurePercent:F0}%, {activeWeedPatches.Count} patches) — Competing for moisture & nutrients";
+        else
+            weedObs = $"Heavy ({weedPressurePercent:F0}%, {activeWeedPatches.Count} patches) — Dense weed crowding across rows";
+
         CropObservationRecord record = new CropObservationRecord
         {
             timestamp = timestamp,
@@ -595,6 +650,8 @@ public class FieldData : MonoBehaviour, IInteractable
             canopyVigorPercent = healthPercent,
             pestCountPerTenLeaves = pestCountPerTenLeaves,
             pestObservation = pestObs,
+            weedPressurePercent = weedPressurePercent,
+            weedObservation = weedObs,
             observedSymptoms = BuildObservableSymptoms(weather)
         };
 
@@ -626,6 +683,11 @@ public class FieldData : MonoBehaviour, IInteractable
             symptoms.Add("Darkened, water-soaked or necrotic leaf tips");
         else if (tempC > activeCrop.HeatStressTempC)
             symptoms.Add("Bleached, papery scorching along upper leaf margins");
+
+        if (weedPressurePercent >= 45f)
+            symptoms.Add("Dense weed growth crowding crop base and shading lower stems");
+        else if (weedPressurePercent >= 15f || activeWeedPatches.Count > 0)
+            symptoms.Add("Scattered weed patches emerging between crop rows");
 
         if (symptoms.Count == 1 && symptoms[0].StartsWith("Upright"))
             symptoms.Add("Uniform green coloration; intact leaf margins");
@@ -714,6 +776,115 @@ public class FieldData : MonoBehaviour, IInteractable
         }
 
         return "Prior Season";
+    }
+
+    public void RemoveWeedPatch(WeedPatch patch)
+    {
+        if (patch == null)
+            return;
+
+        activeWeedPatches.Remove(patch);
+        Destroy(patch.gameObject);
+
+        if (activeWeedPatches.Count == 0)
+            weedPressurePercent = 0f;
+        else
+        {
+            float reductionPerPatch = 100f / Mathf.Max(1, maxWeedPatches);
+            weedPressurePercent = Mathf.Max(0f, weedPressurePercent - reductionPerPatch);
+        }
+    }
+
+    private void ClearAllWeedPatches()
+    {
+        for (int i = 0; i < activeWeedPatches.Count; i++)
+            if (activeWeedPatches[i] != null)
+                Destroy(activeWeedPatches[i].gameObject);
+
+        activeWeedPatches.Clear();
+    }
+
+    private void SyncWeedPatchVisuals()
+    {
+        for (int i = activeWeedPatches.Count - 1; i >= 0; i--)
+            if (activeWeedPatches[i] == null)
+                activeWeedPatches.RemoveAt(i);
+
+        int desiredPatches = 0;
+        if (weedPressurePercent >= 75f)
+            desiredPatches = Mathf.Min(3, maxWeedPatches);
+        else if (weedPressurePercent >= 45f)
+            desiredPatches = Mathf.Min(2, maxWeedPatches);
+        else if (weedPressurePercent >= 15f)
+            desiredPatches = Mathf.Min(1, maxWeedPatches);
+
+        while (activeWeedPatches.Count < desiredPatches)
+            SpawnWeedPatch();
+    }
+
+    private void SpawnWeedPatch()
+    {
+        if (fieldCollider == null)
+            fieldCollider = GetComponent<BoxCollider>();
+
+        Bounds bounds = fieldCollider.bounds;
+        Vector3 center = bounds.center;
+        Vector3 spawnPos = new Vector3(bounds.center.x, bounds.max.y, bounds.center.z);
+
+        // Pick a point inside the field separated from the center crop and other weed patches
+        for (int attempt = 0; attempt < 15; attempt++)
+        {
+            float rx = Random.Range(bounds.min.x + edgeMargin, bounds.max.x - edgeMargin);
+            float rz = Random.Range(bounds.min.z + edgeMargin, bounds.max.z - edgeMargin);
+            Vector3 candidate = new Vector3(rx, bounds.max.y, rz);
+
+            if (Vector2.Distance(new Vector2(candidate.x, candidate.z), new Vector2(center.x, center.z)) < 1.2f)
+                continue;
+
+            bool tooClose = false;
+            for (int i = 0; i < activeWeedPatches.Count; i++)
+            {
+                if (activeWeedPatches[i] != null && Vector3.Distance(activeWeedPatches[i].transform.position, candidate) < 1.5f)
+                {
+                    tooClose = true;
+                    break;
+                }
+            }
+
+            if (!tooClose)
+            {
+                spawnPos = candidate;
+                break;
+            }
+        }
+
+        GameObject weedObj;
+        if (weedPatchPrefab != null)
+            weedObj = Instantiate(weedPatchPrefab, spawnPos, Quaternion.identity, transform);
+        else
+        {
+            weedObj = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            weedObj.name = "WeedPatch_Placeholder";
+            weedObj.transform.SetParent(transform);
+            weedObj.transform.position = spawnPos + Vector3.up * 0.15f;
+            weedObj.transform.localScale = new Vector3(0.55f, 0.3f, 0.55f);
+
+            Renderer rend = weedObj.GetComponent<Renderer>();
+            if (rend != null)
+                rend.material.color = new Color(0.85f, 0.15f, 0.15f);
+        }
+
+        weedObj.layer = gameObject.layer;
+        Collider[] cols = weedObj.GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < cols.Length; i++)
+            cols[i].gameObject.layer = gameObject.layer;
+
+        WeedPatch patch = weedObj.GetComponent<WeedPatch>();
+        if (patch == null)
+            patch = weedObj.AddComponent<WeedPatch>();
+
+        patch.Initialize(this, weedRemovalDuration);
+        activeWeedPatches.Add(patch);
     }
 
     private void OnEnable()

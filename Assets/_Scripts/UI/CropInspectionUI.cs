@@ -65,16 +65,13 @@ public class CropInspectionUI : MonoBehaviour
             headerText.text = $"Field Scouting Log — {field.FieldName}\nRecorded: {current.timestamp}";
 
         if (cropStatusText != null)
-            cropStatusText.text =
-                $"Crop: {current.cropName}\n" +
-                $"Stage: {current.growthStage} ({current.growthProgressPercent:F1}%)\n" +
-                $"Canopy Vigor: {current.canopyVigorPercent:F1}%";
+            cropStatusText.text = $"Crop: {current.cropName}\n" + $"Stage: {current.growthStage} ({current.growthProgressPercent:F1}%)\n" + $"Canopy Vigor: {current.canopyVigorPercent:F1}%";
 
         if (symptomsText != null)
-            symptomsText.text = "Observable Foliar Signs:\n• " + string.Join("\n• ", current.observedSymptoms);
+            symptomsText.text = "Observable Foliar & Ground Signs:\n• " + string.Join("\n• ", current.observedSymptoms);
 
         if (pestScoutingText != null)
-            pestScoutingText.text = $"Beat-Sheet Sample:\n{current.pestObservation}";
+            pestScoutingText.text = $"Beat-Sheet Pest Sample:\n{current.pestObservation}\n\n" + $"Weed Cover & Pressure:\n{current.weedObservation}";
 
         if (comparisonText != null)
         {
@@ -84,14 +81,13 @@ public class CropInspectionUI : MonoBehaviour
             {
                 float vigorDelta = current.canopyVigorPercent - previous.canopyVigorPercent;
                 int pestDelta = current.pestCountPerTenLeaves - previous.pestCountPerTenLeaves;
+                float weedDelta = current.weedPressurePercent - previous.weedPressurePercent;
+
                 string vigorTrend = vigorDelta > 0.5f ? $"+{vigorDelta:F1}%" : (vigorDelta < -0.5f ? $"{vigorDelta:F1}%" : "Unchanged");
                 string pestTrend = pestDelta > 0 ? $"+{pestDelta}" : (pestDelta < 0 ? $"{pestDelta}" : "0");
+                string weedTrend = weedDelta > 0.5f ? $"+{weedDelta:F0}%" : (weedDelta < -0.5f ? $"{weedDelta:F0}%" : "Unchanged");
 
-                comparisonText.text =
-                    $"Previous ({previous.timestamp}):\n" +
-                    $"Stage: {previous.growthStage} ({previous.growthProgressPercent:F1}%) -> {current.growthProgressPercent:F1}%\n" +
-                    $"Canopy Vigor: {previous.canopyVigorPercent:F1}% -> {current.canopyVigorPercent:F1}% ({vigorTrend})\n" +
-                    $"Pest Count: {previous.pestCountPerTenLeaves} -> {current.pestCountPerTenLeaves} / 10 leaves ({pestTrend})";
+                comparisonText.text = $"Previous ({previous.timestamp}):\n" + $"Stage: {previous.growthStage} ({previous.growthProgressPercent:F1}%) -> {current.growthProgressPercent:F1}%\n" + $"Canopy Vigor: {previous.canopyVigorPercent:F1}% -> {current.canopyVigorPercent:F1}% ({vigorTrend})\n" + $"Pest Count: {previous.pestCountPerTenLeaves} -> {current.pestCountPerTenLeaves} / 10 leaves ({pestTrend})\n" + $"Weed Pressure: {previous.weedPressurePercent:F0}% -> {current.weedPressurePercent:F0}% ({weedTrend})";
             }
         }
 

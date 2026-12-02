@@ -6552,7 +6552,7 @@ PrefabInstance:
       objectReference: {fileID: 763364575}
     - target: {fileID: 7607779172123540396, guid: e285b7c0b23a9d44281043f12a352836, type: 3}
       propertyPath: m_VersionIndex
-      value: 153
+      value: 162
       objectReference: {fileID: 0}
     - target: {fileID: 7700461686364009579, guid: e285b7c0b23a9d44281043f12a352836, type: 3}
       propertyPath: m_Name
@@ -8521,13 +8521,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e690811b216198045ae575a029724301, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CropInspectionUI
-  scoutingPanel: {fileID: 0}
-  closeButton: {fileID: 0}
-  headerText: {fileID: 0}
-  cropStatusText: {fileID: 0}
-  symptomsText: {fileID: 0}
-  pestScoutingText: {fileID: 0}
-  comparisonText: {fileID: 0}
+  scoutingPanel: {fileID: 1574126070}
+  closeButton: {fileID: 274351337}
+  headerText: {fileID: 28336979}
+  cropStatusText: {fileID: 32306287}
+  symptomsText: {fileID: 1129573790}
+  pestScoutingText: {fileID: 702903905}
+  comparisonText: {fileID: 39853435}
 --- !u!1 &1032394773
 GameObject:
   m_ObjectHideFlags: 0
@@ -11911,7 +11911,7 @@ PrefabInstance:
       objectReference: {fileID: 860944275}
     - target: {fileID: 7607779172123540396, guid: e285b7c0b23a9d44281043f12a352836, type: 3}
       propertyPath: m_VersionIndex
-      value: 153
+      value: 162
       objectReference: {fileID: 0}
     - target: {fileID: 7700461686364009579, guid: e285b7c0b23a9d44281043f12a352836, type: 3}
       propertyPath: m_Name
@@ -12550,7 +12550,7 @@ PrefabInstance:
       objectReference: {fileID: 1350220153}
     - target: {fileID: 7607779172123540396, guid: e285b7c0b23a9d44281043f12a352836, type: 3}
       propertyPath: m_VersionIndex
-      value: 153
+      value: 162
       objectReference: {fileID: 0}
     - target: {fileID: 7700461686364009579, guid: e285b7c0b23a9d44281043f12a352836, type: 3}
       propertyPath: m_Name
@@ -14446,6 +14446,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 31abf964442cccc4f803a471dd988b6f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::FieldManager
+  currentRegion: {fileID: 0}
 --- !u!1 &2120569839
 GameObject:
   m_ObjectHideFlags: 0
@@ -14898,7 +14899,7 @@ PrefabInstance:
       objectReference: {fileID: 944007015}
     - target: {fileID: 7607779172123540396, guid: e285b7c0b23a9d44281043f12a352836, type: 3}
       propertyPath: m_VersionIndex
-      value: 153
+      value: 162
       objectReference: {fileID: 0}
     - target: {fileID: 7700461686364009579, guid: e285b7c0b23a9d44281043f12a352836, type: 3}
       propertyPath: m_Name

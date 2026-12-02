@@ -11,5 +11,7 @@ public class CropObservationRecord
     public float canopyVigorPercent;
     public int pestCountPerTenLeaves;
     public string pestObservation;
+    public float weedPressurePercent;
+    public string weedObservation;
     public List<string> observedSymptoms = new List<string>();
 }
