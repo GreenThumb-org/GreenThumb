@@ -173,7 +173,7 @@ public class FieldData : MonoBehaviour, IInteractable
             return PlantingConditionStatus.Unsuitable;
         }
 
-        WeatherDataPoint weather = WeatherDataManager.Manager != null ? WeatherDataManager.Manager.CurrentDataPoint : null;
+        WeatherDataPoint weather = WeatherDataManager.Instance != null ? WeatherDataManager.Instance.CurrentDataPoint : null;
 
         if (weather != null)
         {
@@ -616,7 +616,7 @@ public class FieldData : MonoBehaviour, IInteractable
         if (!HasActiveCrop)
             return null;
 
-        WeatherDataPoint weather = WeatherDataManager.Manager != null ? WeatherDataManager.Manager.CurrentDataPoint : null;
+        WeatherDataPoint weather = WeatherDataManager.Instance != null ? WeatherDataManager.Instance.CurrentDataPoint : null;
         string timestamp = weather != null && !string.IsNullOrEmpty(weather.time) ? weather.time : "Unknown Time";
 
         int pestCountPerTenLeaves = Mathf.RoundToInt((pestRiskPercent / 100f) * 12f);
@@ -762,7 +762,7 @@ public class FieldData : MonoBehaviour, IInteractable
 
     private string GetCurrentSeasonLabel()
     {
-        WeatherDataPoint weather = WeatherDataManager.Manager != null ? WeatherDataManager.Manager.CurrentDataPoint : null;
+        WeatherDataPoint weather = WeatherDataManager.Instance != null ? WeatherDataManager.Instance.CurrentDataPoint : null;
         if (weather != null && System.DateTime.TryParseExact(weather.time, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out System.DateTime dt))
         {
             string season = dt.Month switch

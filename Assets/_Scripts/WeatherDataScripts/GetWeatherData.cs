@@ -49,7 +49,7 @@ public class GetWeatherData
                 DataPoints.Add(dataPoint);
             }
         }
-        WeatherDataManager.Manager.WeatherDataPoints = DataPoints.ToArray();
+        WeatherDataManager.Instance.WeatherDataPoints = DataPoints.ToArray();
     }
     private bool ContainsCorrectYear(string DataPoint, int Year)
     {
