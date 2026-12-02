@@ -86,6 +86,16 @@ public class CropSO : ScriptableObject
     [Tooltip("Residual nitrogen (kg/ha) left in the soil when this crop is harvested")]
     [SerializeField] private float postHarvestNitrogenCarryoverKgHa = 0f;
 
+    [Header("Growth, Maturity & Harvest Window")]
+    [Tooltip("Growth % at which the crop visibly approaches maturity.")]
+    [Range(50f, 99f)][SerializeField] private float approachingMaturityPercent = 85f;
+
+    [Tooltip("Upper growth % bound of the optimal harvest window before overripening begins.")]
+    [Range(100f, 150f)][SerializeField] private float maxOptimalMaturityPercent = 115f;
+
+    [Tooltip("Quality % lost per hour once growth exceeds Max Optimal Maturity (0 = holds well in field).")]
+    [Min(0f)][SerializeField] private float overripeQualityLossPerHour = 0.35f;
+
     public CropFamily Family => cropFamily;
     public float RepeatSameCropPestRiskPerHour => repeatSameCropPestRiskPerHour;
     public float RepeatSameFamilyPestRiskPerHour => repeatSameFamilyPestRiskPerHour;
@@ -115,6 +125,10 @@ public class CropSO : ScriptableObject
     public float HeatStressTempC => heatStressTempC;
     public float StressHealthPenaltyPerHour => stressHealthPenaltyPerHour;
     public float BaseYieldKgHa => baseYieldKgHa;
+
+    public float ApproachingMaturityPercent => approachingMaturityPercent;
+    public float MaxOptimalMaturityPercent => maxOptimalMaturityPercent;
+    public float OverripeQualityLossPerHour => overripeQualityLossPerHour;
 
     public CropGrowthStage GetCurrentStage(float progressPercent)
     {

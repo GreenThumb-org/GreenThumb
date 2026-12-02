@@ -373,7 +373,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::FieldData
   fieldName: Field 01
   soilMoisturePercent: 45
+  soilPH: 6.5
+  organicMatterPercent: 3.2
   nitrogenLevelKgHa: 120
+  phosphorusLevelKgHa: 45
+  potassiumLevelKgHa: 150
   healthPercent: 95
   pestRiskPercent: 10
   rowSpacing: 1.5
@@ -383,14 +387,26 @@ MonoBehaviour:
   unpreparedMaterial: {fileID: 2100000, guid: af6806163a9880746b6f06f1d86eb151, type: 2}
   preparedMaterial: {fileID: 2100000, guid: a76434ea1da703e4cb4ec9f19efdbbff, type: 2}
   preparationDuration: 1.5
+  plantingDuration: 1.25
+  fertelizingDuration: 2
+  nitrogenPerApplication: 30
+  phosphorusPerApplication: 10
+  potassiumPerApplication: 15
+  maxNitrogenKgHa: 300
   soilType: {fileID: 0}
   irrigationDuration: 1
-  irrigationAmount: 20
+  irrigationAmount: 10
   phosphorusMgKg: 30
   potassiumMgKg: 140
   pHValue: 6.8
-  organicMatterPercent: 3.2
   compactionGCm3: 1.35
+  weedPressurePercent: 15
+  maxWeedPatches: 3
+  weedRemovalDuration: 0.8
+  weedPatchPrefab: {fileID: 0}
+  growthStages: []
+  maxHistoryEntries: 6
+  cropInspectionDuration: 1.25
 --- !u!65 &5593675622203343694
 BoxCollider:
   m_ObjectHideFlags: 0

@@ -5,7 +5,6 @@ public class TestCropBillboard : MonoBehaviour
 {
     private TMP_Text labelText;
     private FieldData fieldData;
-
     private Transform cameraTransform;
 
     private void Start()
@@ -19,8 +18,7 @@ public class TestCropBillboard : MonoBehaviour
         if (labelText == null)
             labelText = GetComponentInChildren<TMP_Text>();
 
-        if (fieldData != null && labelText != null)
-            labelText.text = fieldData.CropType;
+        UpdateLabel();
     }
 
     public void Initialize(FieldData data)
@@ -30,8 +28,48 @@ public class TestCropBillboard : MonoBehaviour
         if (labelText == null)
             labelText = GetComponentInChildren<TMP_Text>();
 
-        if (fieldData != null && labelText != null)
+        UpdateLabel();
+    }
+
+    private void Update()
+    {
+        UpdateLabel();
+    }
+
+    private void UpdateLabel()
+    {
+        if (fieldData == null || labelText == null)
+            return;
+
+        if (!fieldData.HasActiveCrop)
+        {
             labelText.text = fieldData.FieldName;
+            labelText.color = Color.white;
+            return;
+        }
+
+        switch (fieldData.MaturityStatus)
+        {
+            case HarvestWindowStatus.ApproachingMaturity:
+                labelText.text = $"{fieldData.FieldName}: {fieldData.CropType}\n[NEARLY READY - {fieldData.GrowthProgress:F0}%]";
+                labelText.color = new Color(1f, 0.85f, 0.25f);
+                break;
+
+            case HarvestWindowStatus.ReadyOptimal:
+                labelText.text = $"{fieldData.FieldName}: {fieldData.CropType}\n[READY TO HARVEST]";
+                labelText.color = new Color(0.35f, 1f, 0.45f);
+                break;
+
+            case HarvestWindowStatus.Overripe:
+                labelText.text = $"{fieldData.FieldName}: {fieldData.CropType}\n[OVERRIPE - {fieldData.GrowthProgress:F0}%]";
+                labelText.color = new Color(1f, 0.45f, 0.2f);
+                break;
+
+            default:
+                labelText.text = $"{fieldData.FieldName}: {fieldData.CropType} ({fieldData.GrowthProgress:F0}%)";
+                labelText.color = Color.white;
+                break;
+        }
     }
 
     private void LateUpdate()

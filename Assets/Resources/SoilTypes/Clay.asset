@@ -25,3 +25,11 @@ MonoBehaviour:
   organicMatterDecompositionRate: 0.0008
   pressureFactor: 0.04
   compactionRegenerationRate: 0.0001
+  unpreparedMaterial: {fileID: 2100000, guid: acad4b7d5a781cf4aa28ad2c64e28af3, type: 2}
+  preparedMaterial: {fileID: 2100000, guid: e1d846ef4d26cc24dbdb5acced41f942, type: 2}
+  startingPH: 6.5
+  startingOrganicMatterPercent: 3
+  startingMoisturePercent: 45
+  startingNitrogenKgHa: 120
+  startingPhosphorusKgHa: 45
+  startingPotassiumKgHa: 150

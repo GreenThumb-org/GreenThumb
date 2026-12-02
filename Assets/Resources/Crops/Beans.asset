@@ -21,7 +21,7 @@ MonoBehaviour:
   optimalMoistureRange: {x: 40, y: 65}
   requiredNitrogenKgHa: 110
   baseTempC: 8
-  requiredGDD: 31
+  requiredGDD: 5
   growthStages:
   - stageName: seedling
     minProgressPercent: 0
@@ -50,5 +50,14 @@ MonoBehaviour:
   heatStressTempC: 30
   stressHealthPenaltyPerHour: 1.5
   baseYieldKgHa: 6500
+  cropFamily: 0
+  repeatSameCropPestRiskPerHour: 0.15
+  repeatSameFamilyPestRiskPerHour: 0.08
+  repeatNitrogenDemandMultiplier: 1.1
+  afterLegumeNitrogenMultiplier: 0.85
+  postHarvestNitrogenCarryoverKgHa: 0
+  approachingMaturityPercent: 85
+  maxOptimalMaturityPercent: 115
+  overripeQualityLossPerHour: 0.35
   growingRequirements: Frost-sensitive. Needs full sun and steady moisture during
     flowering; avoids waterlogged soil.

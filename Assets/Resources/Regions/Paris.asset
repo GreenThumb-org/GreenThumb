@@ -9,10 +9,14 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 541dc45e2a15d5645a4b63d75da5e27f, type: 3}
   m_Name: Paris
   m_EditorClassIdentifier: Assembly-CSharp::RegionSO
-  regionName: Default Region
+  regionName: Paris
   weatherDataFileName: 
   regionDescription: 
-  soilProfiles: []
+  soilProfiles:
+  - {fileID: 11400000, guid: 818361f78db13f64ead61f995851e9d2, type: 2}
+  - {fileID: 11400000, guid: d914a19e79c81d649a97308544357c1e, type: 2}
+  - {fileID: 11400000, guid: 919036a417050e24487f785ddcc4df12, type: 2}
+  - {fileID: 11400000, guid: 4f66bc4038db80444a933bcc484e6898, type: 2}

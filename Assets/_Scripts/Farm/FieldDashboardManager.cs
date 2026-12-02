@@ -96,7 +96,7 @@ public class FieldDashboardManager : MonoBehaviour
         if (activeField.HasActiveCrop)
         {
             activeField.EvaluateRotation(activeField.ActiveCrop, out _, out _, out string activeRotationNote);
-            cropInfoText.text = $"Crop: {activeField.CropType}\nStage: {activeField.GrowthStage} ({activeField.GrowthProgress:F1}%)\nHealth: {activeField.Health:F1}%\nRotation: {activeRotationNote}\n{historyBlock}";
+            cropInfoText.text = $"Crop: {activeField.CropType}\n" + $"Stage: {activeField.GrowthStage} ({activeField.GrowthProgress:F1}%)\n" + $"Maturity: {activeField.HarvestWindowLabel}\n" + $"Health: {activeField.Health:F1}%\n" + $"Rotation: {activeRotationNote}\n" + $"{historyBlock}";
             cropRequirementsText.text = activeField.ActiveCrop.GetFormattedRequirements();
         }
         else if (!activeField.IsPrepared)

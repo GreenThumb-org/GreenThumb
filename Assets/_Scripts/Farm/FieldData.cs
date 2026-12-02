@@ -9,6 +9,15 @@ public enum PlantingConditionStatus
     Unsuitable
 }
 
+public enum HarvestWindowStatus
+{
+    None,
+    Growing,
+    ApproachingMaturity,
+    ReadyOptimal,
+    Overripe
+}
+
 [RequireComponent(typeof(BoxCollider))]
 public class FieldData : MonoBehaviour, IInteractable
 {
@@ -44,9 +53,9 @@ public class FieldData : MonoBehaviour, IInteractable
     [SerializeField] private float maxNitrogenKgHa = 300f;
 
     [Header("Soil Hydrology & Irrigation")]
-    [SerializeField] private SoilTypeSO soilType;
+    private SoilTypeSO soilType;
     [SerializeField] private float irrigationDuration = 1.0f;
-    [SerializeField] private float irrigationAmount = 20f;
+    [SerializeField] private float irrigationAmount = 10f;
 
     [Header("Soil Chemistry & Structure")]
     [SerializeField] private float phosphorusMgKg = 30f;
@@ -54,13 +63,18 @@ public class FieldData : MonoBehaviour, IInteractable
     [SerializeField] private float pHValue = 6.8f;
     [SerializeField] private float compactionGCm3 = 1.35f;
 
-    [Header("Weed Management (#40)")]
+    [Header("Weed Management")]
     [Range(0f, 100f)][SerializeField] private float weedPressurePercent = 15f;
     [SerializeField] private int maxWeedPatches = 3;
     [SerializeField] private float weedRemovalDuration = 0.8f;
     [SerializeField] private GameObject weedPatchPrefab;
 
+    [Header("Harvesting")]
+    [SerializeField] private float harvestDuration = 1.5f;
+
     private readonly List<WeedPatch> activeWeedPatches = new List<WeedPatch>();
+
+    [SerializeField] private List<CropGrowthStage> growthStages = new List<CropGrowthStage>();
 
     public float WeedPressure => weedPressurePercent;
     public int ActiveWeedPatchCount => activeWeedPatches.Count;
@@ -81,6 +95,13 @@ public class FieldData : MonoBehaviour, IInteractable
     public IReadOnlyList<CropObservationRecord> ObservationHistory => observationHistory;
     public CropObservationRecord LatestObservation => observationHistory.Count > 0 ? observationHistory[observationHistory.Count - 1] : null;
     public CropObservationRecord PreviousObservation => observationHistory.Count > 1 ? observationHistory[observationHistory.Count - 2] : null;
+
+    private float overripeQualityPenalty;
+
+    public float OverripeQualityPenalty => overripeQualityPenalty;
+    public HarvestWindowStatus MaturityStatus => GetMaturityStatus();
+    public string HarvestWindowLabel => GetHarvestWindowLabel();
+    public bool IsInHarvestWindow => MaturityStatus == HarvestWindowStatus.ApproachingMaturity || MaturityStatus == HarvestWindowStatus.ReadyOptimal || MaturityStatus == HarvestWindowStatus.Overripe;
 
     public float Phosphorus => phosphorusMgKg;
     public float Potassium => potassiumMgKg;
@@ -158,6 +179,7 @@ public class FieldData : MonoBehaviour, IInteractable
 
         activeCrop = crop;
         growthProgressPercent = 0f;
+        overripeQualityPenalty = 0f;
         healthPercent = 100f;
         pestRiskPercent = 0f;
 
@@ -254,10 +276,12 @@ public class FieldData : MonoBehaviour, IInteractable
 
         activeCrop = null;
         growthProgressPercent = 0f;
+        overripeQualityPenalty = 0f;
         isPrepared = false;
+        weedPressurePercent *= 0.25f;
+
         observationHistory.Clear();
         SyncWeedPatchVisuals();
-        weedPressurePercent *= 0.25f;
         UpdateGroundVisual();
 
         if (spawnedCrop != null)
@@ -296,6 +320,9 @@ public class FieldData : MonoBehaviour, IInteractable
 
         if (equippedItem.ToolType == ToolType.FertilizerSpreader && CanInteract(equippedItem))
             return fertelizingDuration;
+
+        if (equippedItem.ToolType == ToolType.HarvestTool && CanInteract(equippedItem))
+            return harvestDuration;
         return 0f;
     }
 
@@ -364,7 +391,10 @@ public class FieldData : MonoBehaviour, IInteractable
         float weedGrowthPenalty = Mathf.Lerp(1f, 0.60f, weedCompetitionRatio);
         float gddEarned = Mathf.Max(0f, weather.temprature - activeCrop.BaseTempC) * (hoursElapsed / 24f);
         float growthStep = (gddEarned / activeCrop.RequiredGDD) * 100f * stressGrowthFactor * weedGrowthPenalty;
-        growthProgressPercent = Mathf.Clamp(growthProgressPercent + growthStep, 0f, 100f);
+        growthProgressPercent = Mathf.Clamp(growthProgressPercent + growthStep, 0f, 150f);
+
+        if (growthProgressPercent > activeCrop.MaxOptimalMaturityPercent && activeCrop.OverripeQualityLossPerHour > 0f)
+            overripeQualityPenalty = Mathf.Clamp(overripeQualityPenalty + (activeCrop.OverripeQualityLossPerHour * hoursElapsed), 0f, 100f);
 
         UpdateCropVisualScale();
     }
@@ -415,7 +445,7 @@ public class FieldData : MonoBehaviour, IInteractable
         if (spawnedCrop == null)
             return;
 
-        float scaleFactor = Mathf.Lerp(0.25f, 1f, growthProgressPercent / 100f);
+        float scaleFactor = Mathf.Lerp(0.25f, 1f, Mathf.Clamp01(growthProgressPercent / 100f));
         spawnedCrop.localScale = Vector3.one * scaleFactor;
     }
 
@@ -451,7 +481,7 @@ public class FieldData : MonoBehaviour, IInteractable
                     return false;
                 return EvaluatePlantingConditions(equippedItem.AssociatedCrop, out _) != PlantingConditionStatus.Unsuitable;
             case ToolType.HarvestTool:
-                return HasActiveCrop && growthProgressPercent >= 100f;
+                return HasActiveCrop && IsInHarvestWindow;
             default:
                 return false;
         }
@@ -532,6 +562,17 @@ public class FieldData : MonoBehaviour, IInteractable
             return $"No weed patches present\n{inspectHint}";
         }
 
+        if (equippedItem.ToolType == ToolType.HarvestTool)
+        {
+            if (!HasActiveCrop)
+                return $"No crop to harvest\n{inspectHint}";
+
+            if (!IsInHarvestWindow)
+                return $"Crop not ready to harvest ({growthProgressPercent:F0}%)\n{inspectHint}";
+
+            return $"[Hold LMB] Harvest {activeCrop.CropName} ({HarvestWindowLabel})\n{inspectHint}";
+        }
+
         if (!CanInteract(equippedItem))
             return inspectHint;
 
@@ -609,6 +650,8 @@ public class FieldData : MonoBehaviour, IInteractable
         }
         else if (context.EquippedItem.ToolType == ToolType.SeedPacket && context.EquippedItem.IsSeed)
             TryPlantCrop(context.EquippedItem.AssociatedCrop);
+        else if (context.EquippedItem.ToolType == ToolType.HarvestTool && CanInteract(context.EquippedItem))
+            ClearField(true);
     }
 
     public CropObservationRecord RecordCropObservation()
@@ -700,6 +743,9 @@ public class FieldData : MonoBehaviour, IInteractable
             symptoms.Add("Moderate canopy thinning and uneven leaf expansion");
         else
             symptoms.Add("Dense, uniform canopy structure");
+
+        if (GetMaturityStatus() == HarvestWindowStatus.Overripe)
+            symptoms.Add("Senescing golden-brown foliage and brittle seed pods/heads");
 
         return symptoms;
     }
@@ -885,6 +931,40 @@ public class FieldData : MonoBehaviour, IInteractable
 
         patch.Initialize(this, weedRemovalDuration);
         activeWeedPatches.Add(patch);
+    }
+
+    public HarvestWindowStatus GetMaturityStatus()
+    {
+        if (!HasActiveCrop)
+            return HarvestWindowStatus.None;
+
+        if (growthProgressPercent > activeCrop.MaxOptimalMaturityPercent)
+            return HarvestWindowStatus.Overripe;
+
+        if (growthProgressPercent >= 100f)
+            return HarvestWindowStatus.ReadyOptimal;
+
+        if (growthProgressPercent >= activeCrop.ApproachingMaturityPercent)
+            return HarvestWindowStatus.ApproachingMaturity;
+
+        return HarvestWindowStatus.Growing;
+    }
+
+    private string GetHarvestWindowLabel()
+    {
+        switch (GetMaturityStatus())
+        {
+            case HarvestWindowStatus.ApproachingMaturity:
+                return $"Approaching Maturity ({growthProgressPercent:F0}% — Early Harvest Possible)";
+            case HarvestWindowStatus.ReadyOptimal:
+                return $"Ready to Harvest (Optimal Window: {growthProgressPercent:F0}% / {activeCrop.MaxOptimalMaturityPercent:F0}%)";
+            case HarvestWindowStatus.Overripe:
+                return activeCrop.OverripeQualityLossPerHour > 0f ? $"Overripe ({growthProgressPercent:F0}% — Quality Degrading)" : $"Mature / Holding ({growthProgressPercent:F0}%)";
+            case HarvestWindowStatus.Growing:
+                return $"Developing ({growthProgressPercent:F0}% / 100%)";
+            default:
+                return "No Crop";
+        }
     }
 
     private void OnEnable()
