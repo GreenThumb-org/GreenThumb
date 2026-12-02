@@ -32,6 +32,7 @@ public class FieldData : MonoBehaviour, IInteractable
     [SerializeField] private Material preparedMaterial;
     [SerializeField] private float preparationDuration = 1.5f;
     [SerializeField] private float plantingDuration = 1.25f;
+    [SerializeField] private float fertelizingDuration = 2f;
 
     [Header("Soil Hydrology & Irrigation")]
     [SerializeField] private SoilTypeSO soilType;
@@ -237,7 +238,8 @@ public class FieldData : MonoBehaviour, IInteractable
 
         if (equippedItem.ToolType == ToolType.SeedPacket && CanInteract(equippedItem))
             return plantingDuration;
-
+        if (equippedItem.ToolType == ToolType.FertilizerSpreader && CanInteract(equippedItem))
+            return fertelizingDuration;
         return 0f;
     }
 
@@ -358,6 +360,7 @@ public class FieldData : MonoBehaviour, IInteractable
             case ToolType.CropInspector:
                 return HasActiveCrop;
             case ToolType.FertilizerSpreader:
+                return HasActiveCrop && CanFertilizeActiveCrop();
             case ToolType.HandHoe:
                 return true;
             case ToolType.SeedPacket:
@@ -395,7 +398,10 @@ public class FieldData : MonoBehaviour, IInteractable
 
             return $"[Hold LMB] Irrigate {fieldName} ({soilMoisturePercent:F0}%)\n{inspectHint}";
         }
-
+        if(equippedItem.ToolType == ToolType.FertilizerSpreader)
+        {
+            return $"[Hold LMB] Fertilize {fieldName} (Potassium: {potassiumMgKg:F1} | Nitrogen: {nitrogenLevelKgHa:F1} | Phosphorus: {phosphorusMgKg:F1})\n{inspectHint}";
+        }
         if (equippedItem.ToolType == ToolType.SoilTester && SoilSamplingManager.Instance != null)
             return $"{SoilSamplingManager.Instance.GetFieldPrompt(this, PlayerInteraction.CurrentAimPoint)}\n{inspectHint}";
 
@@ -444,6 +450,28 @@ public class FieldData : MonoBehaviour, IInteractable
         return true;
     }
 
+    public bool TryFertilize()
+    {
+        if (!HasActiveCrop || !CanFertilizeActiveCrop())
+            return false;
+
+        float nutrientRetention = soilType != null
+            ? 1f - Mathf.Clamp01(soilType.soilNutrientLeachingFactor)
+            : 1f;
+
+        nitrogenLevelKgHa += activeCrop.nitrogenInputPerHour * nutrientRetention;
+        phosphorusMgKg += activeCrop.phosphorusInputPerHour * nutrientRetention;
+        potassiumMgKg += activeCrop.potassiumInputPerHour * nutrientRetention;
+
+        return true;
+    }
+
+    private bool CanFertilizeActiveCrop()
+    {
+        return activeCrop.nitrogenInputPerHour > 0f ||
+               activeCrop.phosphorusInputPerHour > 0f ||
+               activeCrop.potassiumInputPerHour > 0f;
+    }
     private void GetSoilHydrology(out float intakeFactor, out float fieldCapacity, out float drainageRatePerHour, out float evapMultiplier)
     {
         if (soilType != null)
@@ -470,6 +498,8 @@ public class FieldData : MonoBehaviour, IInteractable
             TryPrepareField();
         else if (context.EquippedItem.ToolType == ToolType.WateringCan)
             TryIrrigate();
+        else if (context.EquippedItem.ToolType == ToolType.FertilizerSpreader)
+            TryFertilize();
         else if (context.EquippedItem.ToolType == ToolType.SoilTester && SoilSamplingManager.Instance != null)
             SoilSamplingManager.Instance.HandleFieldSampleInteraction(this, context.HitPoint);
         else if (context.EquippedItem.ToolType == ToolType.CropInspector && HasActiveCrop)

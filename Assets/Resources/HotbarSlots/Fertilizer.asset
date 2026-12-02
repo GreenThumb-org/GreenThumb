@@ -15,6 +15,6 @@ MonoBehaviour:
   itemName: Fertilizer
   toolType: 6
   heldPrefab: {fileID: 0}
-  icon: {fileID: 0}
+  icon: {fileID: -5636701471991808317, guid: 0dccff38f08f5654fbe179a2cf7d053e, type: 3}
   associatedCrop: {fileID: 0}
   operationDescription: fertilize field
