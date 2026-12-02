@@ -42,6 +42,8 @@ MonoBehaviour:
   nitrogenInputPerHour: 0
   phosphorusInputPerHour: 0
   potassiumInputPerHour: 0
+  earliestPlantingMonth: 1
+  latestPlantingMonth: 12
   climateType: Warm Temeratur
   optimalTempRangeC: {x: 0, y: 26}
   frostLethalTempC: -4

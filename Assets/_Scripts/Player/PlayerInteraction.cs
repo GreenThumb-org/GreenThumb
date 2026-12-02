@@ -8,6 +8,7 @@ public class PlayerInteraction : MonoBehaviour
     public static Action<FieldData> OnFieldInteracted;
     public static Action OnFieldLookAway;
     public static Action<InteractionContext> OnInteractionPerformed;
+    public static Vector3 CurrentAimPoint { get; private set; }
 
     [SerializeField] private float interactRange = 4f;
     [SerializeField] private LayerMask interactableMask;
@@ -79,6 +80,7 @@ public class PlayerInteraction : MonoBehaviour
                 currentTarget = interactable;
                 currentField = hitField;
                 currentHit = hit;
+                CurrentAimPoint = hit.point;
 
                 if (!isMenuOpen)
                 {

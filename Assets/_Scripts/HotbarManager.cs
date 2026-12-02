@@ -8,24 +8,25 @@ public class HotbarManager : MonoBehaviour
     public static Action<int, HotbarItemSO> OnSlotChanged;
 
     [Header("Hotbar Configuration")]
-    private List<HotbarItemSO> availableHotbarSlots = new List<HotbarItemSO>();
     [SerializeField] private List<HotbarItemSO> excludedHotbarSlots = new List<HotbarItemSO>();
     [SerializeField] private int defaultSlotIndex = 0;
 
     [Header("First-Person Equip")]
     [SerializeField] private Transform itemHoldPoint;
 
+    private readonly List<HotbarItemSO> availableHotbarSlots = new List<HotbarItemSO>();
     private int currentSlotIndex = -1;
     private GameObject currentEquippedObject;
     private bool isInputBlocked;
 
+    private const string ResourcesFolderName = "HotbarSlots";
+
+    public HotbarItemSO GetItemAt(int index) => IsValidSlot(index) ? availableHotbarSlots[index] : null;
     public int CurrentSlotIndex => currentSlotIndex;
     public int SlotCount => availableHotbarSlots.Count;
     public HotbarItemSO EquippedItem => IsValidSlot(currentSlotIndex) ? availableHotbarSlots[currentSlotIndex] : null;
     public ToolType EquippedToolType => EquippedItem != null ? EquippedItem.ToolType : ToolType.None;
     public CropSO EquippedSeedCrop => EquippedItem != null && EquippedItem.IsSeed ? EquippedItem.AssociatedCrop : null;
-
-    private string resourcesFolderName = "HotbarSlots";
 
     private void Awake()
     {
@@ -36,20 +37,19 @@ public class HotbarManager : MonoBehaviour
         }
 
         Instance = this;
-
         LoadDataFromResources();
     }
 
     private void LoadDataFromResources()
     {
-        HotbarItemSO[] loadedData = Resources.LoadAll<HotbarItemSO>(resourcesFolderName);
+        HotbarItemSO[] loadedData = Resources.LoadAll<HotbarItemSO>(ResourcesFolderName);
 
-        foreach (HotbarItemSO c in loadedData)
+        foreach (HotbarItemSO item in loadedData)
         {
-            if (excludedHotbarSlots.Contains(c))
+            if (excludedHotbarSlots.Contains(item) || item.ToolType == ToolType.SeedPacket)
                 continue;
 
-            availableHotbarSlots.Add(c);
+            availableHotbarSlots.Add(item);
         }
     }
 
@@ -109,9 +109,35 @@ public class HotbarManager : MonoBehaviour
         if (!IsValidSlot(index) || index == currentSlotIndex)
             return;
 
+        ForceSelectSlot(index);
+    }
+
+    private void ForceSelectSlot(int index)
+    {
+        if (!IsValidSlot(index))
+            return;
+
         currentSlotIndex = index;
         EquipVisual(availableHotbarSlots[currentSlotIndex]);
         OnSlotChanged?.Invoke(currentSlotIndex, availableHotbarSlots[currentSlotIndex]);
+    }
+
+    public void EquipSeedFromRack(HotbarItemSO seedItem)
+    {
+        if (seedItem == null || !seedItem.IsSeed)
+            return;
+
+        int seedSlotIndex = availableHotbarSlots.FindIndex(item => item != null && item.ToolType == ToolType.SeedPacket);
+
+        if (seedSlotIndex >= 0)
+            availableHotbarSlots[seedSlotIndex] = seedItem;
+        else
+        {
+            availableHotbarSlots.Add(seedItem);
+            seedSlotIndex = availableHotbarSlots.Count - 1;
+        }
+
+        ForceSelectSlot(seedSlotIndex);
     }
 
     public bool HasEquippedTool(ToolType requiredType)

@@ -383,6 +383,14 @@ MonoBehaviour:
   unpreparedMaterial: {fileID: 2100000, guid: af6806163a9880746b6f06f1d86eb151, type: 2}
   preparedMaterial: {fileID: 2100000, guid: a76434ea1da703e4cb4ec9f19efdbbff, type: 2}
   preparationDuration: 1.5
+  soilType: {fileID: 0}
+  irrigationDuration: 1
+  irrigationAmount: 20
+  phosphorusMgKg: 30
+  potassiumMgKg: 140
+  pHValue: 6.8
+  organicMatterPercent: 3.2
+  compactionGCm3: 1.35
 --- !u!65 &5593675622203343694
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -402,5 +410,5 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1, y: 1, z: 1}
+  m_Size: {x: 10, y: 0.3, z: 10}
   m_Center: {x: 0, y: 0, z: 0}

@@ -1,5 +1,13 @@
 using System.Collections.Generic;
 using UnityEngine;
+using System.Globalization;
+
+public enum PlantingConditionStatus
+{
+    Suitable,
+    Risky,
+    Unsuitable
+}
 
 [RequireComponent(typeof(BoxCollider))]
 public class FieldData : MonoBehaviour, IInteractable
@@ -27,11 +35,34 @@ public class FieldData : MonoBehaviour, IInteractable
     [SerializeField] private Material unpreparedMaterial;
     [SerializeField] private Material preparedMaterial;
     [SerializeField] private float preparationDuration = 1.5f;
+    [SerializeField] private float plantingDuration = 1.25f;
 
     [Header("Soil Hydrology & Irrigation")]
     [SerializeField] private SoilTypeSO soilType;
     [SerializeField] private float irrigationDuration = 1.0f;
     [SerializeField] private float irrigationAmount = 20f;
+
+    [Header("Soil Chemistry & Structure")]
+    [SerializeField] private float phosphorusMgKg = 30f;
+    [SerializeField] private float potassiumMgKg = 140f;
+    [SerializeField] private float pHValue = 6.8f;
+    [SerializeField] private float organicMatterPercent = 3.2f;
+    [SerializeField] private float compactionGCm3 = 1.35f;
+
+    [Header("Crop Inspection")]
+    [SerializeField] private float cropInspectionDuration = 1.25f;
+
+    private readonly List<CropObservationRecord> observationHistory = new List<CropObservationRecord>();
+
+    public IReadOnlyList<CropObservationRecord> ObservationHistory => observationHistory;
+    public CropObservationRecord LatestObservation => observationHistory.Count > 0 ? observationHistory[observationHistory.Count - 1] : null;
+    public CropObservationRecord PreviousObservation => observationHistory.Count > 1 ? observationHistory[observationHistory.Count - 2] : null;
+
+    public float Phosphorus => phosphorusMgKg;
+    public float Potassium => potassiumMgKg;
+    public float PHValue => pHValue;
+    public float OrganicMatter => organicMatterPercent;
+    public float Compaction => compactionGCm3;
 
     private CropSO activeCrop;
     private float growthProgressPercent;
@@ -94,6 +125,9 @@ public class FieldData : MonoBehaviour, IInteractable
         if (!isPrepared || HasActiveCrop || crop == null)
             return false;
 
+        if (EvaluatePlantingConditions(crop, out _) == PlantingConditionStatus.Unsuitable)
+            return false;
+
         activeCrop = crop;
         growthProgressPercent = 0f;
         healthPercent = 100f;
@@ -103,11 +137,79 @@ public class FieldData : MonoBehaviour, IInteractable
         return true;
     }
 
+    public PlantingConditionStatus EvaluatePlantingConditions(CropSO crop, out string detailMessage)
+    {
+        if (crop == null)
+        {
+            detailMessage = "No crop selected";
+            return PlantingConditionStatus.Unsuitable;
+        }
+
+        WeatherDataPoint weather = WeatherDataManager.Manager != null ? WeatherDataManager.Manager.CurrentDataPoint : null;
+
+        if (weather != null)
+        {
+            if (System.DateTime.TryParseExact(weather.time, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out System.DateTime currentDate))
+            {
+                int month = currentDate.Month;
+                bool inSeason = crop.EarliestPlantingMonth <= crop.LatestPlantingMonth ? month >= crop.EarliestPlantingMonth && month <= crop.LatestPlantingMonth : month >= crop.EarliestPlantingMonth || month <= crop.LatestPlantingMonth;
+
+                if (!inSeason)
+                {
+                    string startName = CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedMonthName(crop.EarliestPlantingMonth);
+                    string endName = CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedMonthName(crop.LatestPlantingMonth);
+                    string currentName = CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedMonthName(month);
+                    detailMessage = $"Season {currentName} outside sowing window ({startName}–{endName})";
+                    return PlantingConditionStatus.Unsuitable;
+                }
+            }
+
+            if (weather.temprature < crop.MinPlantingTempC)
+            {
+                detailMessage = $"Soil/Air temp {weather.temprature:F1}°C below minimum {crop.MinPlantingTempC:F1}°C";
+                return PlantingConditionStatus.Unsuitable;
+            }
+        }
+
+        float minMoisture = crop.OptimalMoistureRange.x;
+        float maxMoisture = crop.OptimalMoistureRange.y;
+
+        if (soilMoisturePercent < minMoisture - 15f)
+        {
+            detailMessage = $"Moisture {soilMoisturePercent:F0}% too dry (Optimal {minMoisture:F0}–{maxMoisture:F0}%)";
+            return PlantingConditionStatus.Unsuitable;
+        }
+
+        if (soilMoisturePercent > maxMoisture + 15f)
+        {
+            detailMessage = $"Moisture {soilMoisturePercent:F0}% waterlogged (Optimal {minMoisture:F0}–{maxMoisture:F0}%)";
+            return PlantingConditionStatus.Unsuitable;
+        }
+
+        List<string> risks = new List<string>();
+
+        if (weather != null && weather.temprature < crop.OptimalTempRangeC.x)
+            risks.Add($"Cool temp {weather.temprature:F1}°C (Optimal {crop.OptimalTempRangeC.x:F0}–{crop.OptimalTempRangeC.y:F0}°C)");
+
+        if (soilMoisturePercent < minMoisture || soilMoisturePercent > maxMoisture)
+            risks.Add($"Moisture {soilMoisturePercent:F0}% outside optimal {minMoisture:F0}–{maxMoisture:F0}%");
+
+        if (risks.Count > 0)
+        {
+            detailMessage = string.Join("; ", risks);
+            return PlantingConditionStatus.Risky;
+        }
+
+        detailMessage = "Conditions suitable";
+        return PlantingConditionStatus.Suitable;
+    }
+
     public void ClearField()
     {
         activeCrop = null;
         growthProgressPercent = 0f;
         isPrepared = false;
+        observationHistory.Clear();
         UpdateGroundVisual();
 
         if (spawnedCrop != null)
@@ -134,6 +236,15 @@ public class FieldData : MonoBehaviour, IInteractable
 
         if (equippedItem.ToolType == ToolType.WateringCan && soilMoisturePercent < 98f)
             return irrigationDuration;
+
+        if (equippedItem.ToolType == ToolType.SoilTester && SoilSamplingManager.Instance != null)
+            return SoilSamplingManager.Instance.GetInteractionDuration(this, PlayerInteraction.CurrentAimPoint);
+
+        if (equippedItem.ToolType == ToolType.CropInspector && HasActiveCrop)
+            return cropInspectionDuration;
+
+        if (equippedItem.ToolType == ToolType.SeedPacket && CanInteract(equippedItem))
+            return plantingDuration;
 
         return 0f;
     }
@@ -205,6 +316,16 @@ public class FieldData : MonoBehaviour, IInteractable
         GameObject instance = Instantiate(activeCrop.CropPrefab, centerPos, Quaternion.identity);
         spawnedCrop = instance.transform;
 
+        CropInspectTarget inspectTarget = instance.GetComponent<CropInspectTarget>();
+        if (inspectTarget == null)
+            inspectTarget = instance.AddComponent<CropInspectTarget>();
+        inspectTarget.Initialize(this);
+
+        Collider[] childColliders = instance.GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < childColliders.Length; i++)
+            if (childColliders[i].gameObject.layer == 0)
+                childColliders[i].gameObject.layer = gameObject.layer;
+
         TestCropBillboard billboard = instance.GetComponentInChildren<TestCropBillboard>();
         if (billboard != null)
             billboard.Initialize(this);
@@ -238,14 +359,19 @@ public class FieldData : MonoBehaviour, IInteractable
         {
             case ToolType.Spade:
                 return !HasActiveCrop && !isPrepared;
-            case ToolType.SoilTester:
             case ToolType.WateringCan:
                 return soilMoisturePercent < 98f;
+            case ToolType.SoilTester:
+                return SoilSamplingManager.Instance != null && SoilSamplingManager.Instance.CanInteractWithField(this, PlayerInteraction.CurrentAimPoint);
+            case ToolType.CropInspector:
+                return HasActiveCrop;
             case ToolType.FertilizerSpreader:
             case ToolType.HandHoe:
                 return true;
             case ToolType.SeedPacket:
-                return isPrepared && !HasActiveCrop && equippedItem.IsSeed;
+                if (!isPrepared || HasActiveCrop || !equippedItem.IsSeed)
+                    return false;
+                return EvaluatePlantingConditions(equippedItem.AssociatedCrop, out _) != PlantingConditionStatus.Unsuitable;
             case ToolType.HarvestTool:
                 return HasActiveCrop && growthProgressPercent >= 100f;
             default:
@@ -263,9 +389,9 @@ public class FieldData : MonoBehaviour, IInteractable
         if (equippedItem.ToolType == ToolType.Spade)
         {
             if (HasActiveCrop)
-                return $"Cannot prepare (Active Crop)\n{inspectHint}";
+                return $"Cannot prepare: Field occupied ({activeCrop.CropName})\n{inspectHint}";
             if (isPrepared)
-                return $"Soil Prepared\n{inspectHint}";
+                return $"Soil already prepared\n{inspectHint}";
 
             return $"[Hold LMB] Prepare Soil ({equippedItem.ItemName})\n{inspectHint}";
         }
@@ -273,13 +399,41 @@ public class FieldData : MonoBehaviour, IInteractable
         if (equippedItem.ToolType == ToolType.WateringCan)
         {
             if (soilMoisturePercent >= 98f)
-                return $"Soil Saturated ({soilMoisturePercent:F0}%)\n{inspectHint}";
+                return $"Soil saturated ({soilMoisturePercent:F0}%)\n{inspectHint}";
 
             return $"[Hold LMB] Irrigate {fieldName} ({soilMoisturePercent:F0}%)\n{inspectHint}";
         }
 
-        if (equippedItem.ToolType == ToolType.SeedPacket && !HasActiveCrop && !isPrepared)
-            return $"Prepare soil with Spade first\n{inspectHint}";
+        if (equippedItem.ToolType == ToolType.SoilTester && SoilSamplingManager.Instance != null)
+            return $"{SoilSamplingManager.Instance.GetFieldPrompt(this, PlayerInteraction.CurrentAimPoint)}\n{inspectHint}";
+
+        if (equippedItem.ToolType == ToolType.CropInspector)
+        {
+            if (!HasActiveCrop)
+                return $"No crop planted to inspect\n{inspectHint}";
+
+            return $"[Hold LMB] Examine {activeCrop.CropName} ({equippedItem.ItemName})\n{inspectHint}";
+        }
+
+        if (equippedItem.ToolType == ToolType.SeedPacket)
+        {
+            if (!equippedItem.IsSeed)
+                return $"No valid crop assigned to seed packet\n{inspectHint}";
+            if (HasActiveCrop)
+                return $"Cannot plant: Field occupied ({activeCrop.CropName})\n{inspectHint}";
+            if (!isPrepared)
+                return $"Cannot plant: Soil unprepared\n{inspectHint}";
+
+            PlantingConditionStatus status = EvaluatePlantingConditions(equippedItem.AssociatedCrop, out string detail);
+
+            if (status == PlantingConditionStatus.Unsuitable)
+                return $"Cannot plant {equippedItem.AssociatedCrop.CropName}: {detail}\n{inspectHint}";
+
+            if (status == PlantingConditionStatus.Risky)
+                return $"[Hold LMB] Plant {equippedItem.AssociatedCrop.CropName} (Risk: {detail})\n{inspectHint}";
+
+            return $"[Hold LMB] Plant {equippedItem.AssociatedCrop.CropName}\n{inspectHint}";
+        }
 
         if (!CanInteract(equippedItem))
             return inspectHint;
@@ -324,8 +478,94 @@ public class FieldData : MonoBehaviour, IInteractable
             TryPrepareField();
         else if (context.EquippedItem.ToolType == ToolType.WateringCan)
             TryIrrigate();
+        else if (context.EquippedItem.ToolType == ToolType.SoilTester && SoilSamplingManager.Instance != null)
+            SoilSamplingManager.Instance.HandleFieldSampleInteraction(this, context.HitPoint);
+        else if (context.EquippedItem.ToolType == ToolType.CropInspector && HasActiveCrop)
+        {
+            CropObservationRecord latest = RecordCropObservation();
+            CropInspectionUI ui = CropInspectionUI.Instance != null ? CropInspectionUI.Instance : FindFirstObjectByType<CropInspectionUI>(FindObjectsInactive.Include);
+
+            if (ui != null && latest != null)
+                ui.ShowObservation(this, latest, PreviousObservation);
+        }
         else if (context.EquippedItem.ToolType == ToolType.SeedPacket && context.EquippedItem.IsSeed)
             TryPlantCrop(context.EquippedItem.AssociatedCrop);
+    }
+
+    public CropObservationRecord RecordCropObservation()
+    {
+        if (!HasActiveCrop)
+            return null;
+
+        WeatherDataPoint weather = WeatherDataManager.Manager != null ? WeatherDataManager.Manager.CurrentDataPoint : null;
+        string timestamp = weather != null && !string.IsNullOrEmpty(weather.time) ? weather.time : "Unknown Time";
+
+        int pestCountPerTenLeaves = Mathf.RoundToInt((pestRiskPercent / 100f) * 12f);
+        string pestObs;
+
+        if (pestRiskPercent < 10f)
+            pestObs = $"{pestCountPerTenLeaves} insects / 10 leaves — No visible chewing or stippling";
+        else if (pestRiskPercent < 35f)
+            pestObs = $"{pestCountPerTenLeaves} insects / 10 leaves — Scattered pin-hole stippling on leaf undersides";
+        else if (pestRiskPercent < 65f)
+            pestObs = $"{pestCountPerTenLeaves} insects / 10 leaves — Visible leaf-margin notching and frass specks";
+        else
+            pestObs = $"{pestCountPerTenLeaves} insects / 10 leaves — Heavy foliar chewing, webbing, and larval clusters";
+
+        CropObservationRecord record = new CropObservationRecord
+        {
+            timestamp = timestamp,
+            cropName = activeCrop.CropName,
+            growthStage = GrowthStage,
+            growthProgressPercent = growthProgressPercent,
+            canopyVigorPercent = healthPercent,
+            pestCountPerTenLeaves = pestCountPerTenLeaves,
+            pestObservation = pestObs,
+            observedSymptoms = BuildObservableSymptoms(weather)
+        };
+
+        observationHistory.Add(record);
+        if (observationHistory.Count > 20)
+            observationHistory.RemoveAt(0);
+
+        return record;
+    }
+
+    private List<string> BuildObservableSymptoms(WeatherDataPoint weather)
+    {
+        List<string> symptoms = new List<string>();
+        float tempC = weather != null ? weather.temprature : activeCrop.OptimalTempRangeC.x;
+
+        if (soilMoisturePercent < activeCrop.OptimalMoistureRange.x || soilMoisturePercent > activeCrop.OptimalMoistureRange.y)
+            symptoms.Add("Leaves drooping with inward margin curl");
+        else if (tempC > activeCrop.HeatStressTempC)
+            symptoms.Add("Midday leaf flagging and upward blade rolling");
+        else
+            symptoms.Add("Upright, turgid foliage with firm stems");
+
+        if (nitrogenLevelKgHa < activeCrop.RequiredNitrogenKgHa * 0.25f || soilMoisturePercent > activeCrop.OptimalMoistureRange.y + 10f)
+            symptoms.Add("Pronounced yellowing (chlorosis) across older lower leaves");
+        else if (nitrogenLevelKgHa < activeCrop.RequiredNitrogenKgHa * 0.45f)
+            symptoms.Add("Pale yellow-green tint along lower foliage");
+
+        if (tempC <= activeCrop.FrostLethalTempC + 2f)
+            symptoms.Add("Darkened, water-soaked or necrotic leaf tips");
+        else if (tempC > activeCrop.HeatStressTempC)
+            symptoms.Add("Bleached, papery scorching along upper leaf margins");
+
+        if (symptoms.Count == 1 && symptoms[0].StartsWith("Upright"))
+            symptoms.Add("Uniform green coloration; intact leaf margins");
+
+        if (healthPercent <= 0f)
+            symptoms.Add("Necrotic, collapsed plant tissue");
+        else if (healthPercent < 40f)
+            symptoms.Add("Severe foliar dieback and sparse stand");
+        else if (healthPercent < 75f)
+            symptoms.Add("Moderate canopy thinning and uneven leaf expansion");
+        else
+            symptoms.Add("Dense, uniform canopy structure");
+
+        return symptoms;
     }
 
     private void OnEnable()

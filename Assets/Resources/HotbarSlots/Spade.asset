@@ -15,6 +15,6 @@ MonoBehaviour:
   itemName: Spade
   toolType: 1
   heldPrefab: {fileID: 0}
-  icon: {fileID: 0}
+  icon: {fileID: 6999062879630366838, guid: 839d7825cadf4db41910e955907eb58a, type: 3}
   associatedCrop: {fileID: 0}
   operationDescription: Till and prepare soil
