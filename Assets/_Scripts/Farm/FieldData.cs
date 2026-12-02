@@ -329,8 +329,9 @@ public class FieldData : MonoBehaviour, IInteractable
         if (equippedItem.ToolType == ToolType.FertilizerSpreader && CanInteract(equippedItem))
             return fertelizingDuration;
 
-        if (equippedItem.ToolType == ToolType.HarvestTool && CanInteract(equippedItem))
+        if (IsHarvestTool(equippedItem.ToolType) && CanInteract(equippedItem))
             return harvestDuration;
+
         return 0f;
     }
 
@@ -543,8 +544,9 @@ public class FieldData : MonoBehaviour, IInteractable
                 if (!isPrepared || HasActiveCrop || !equippedItem.IsSeed)
                     return false;
                 return EvaluatePlantingConditions(equippedItem.AssociatedCrop, out _) != PlantingConditionStatus.Unsuitable;
-            case ToolType.HarvestTool:
-                return HasActiveCrop && IsInHarvestWindow;
+            case ToolType.Sickle:
+            case ToolType.DiggingFork:
+                return HasActiveCrop && IsInHarvestWindow && IsCorrectHarvestToolForActiveCrop(equippedItem.ToolType);
             default:
                 return false;
         }
@@ -625,15 +627,18 @@ public class FieldData : MonoBehaviour, IInteractable
             return $"No weed patches present\n{inspectHint}";
         }
 
-        if (equippedItem.ToolType == ToolType.HarvestTool)
+        if (IsHarvestTool(equippedItem.ToolType))
         {
             if (!HasActiveCrop)
                 return $"No crop to harvest\n{inspectHint}";
 
-            if (!IsInHarvestWindow)
-                return $"Crop not ready to harvest ({growthProgressPercent:F0}%)\n{inspectHint}";
+            if (!IsCorrectHarvestToolForActiveCrop(equippedItem.ToolType))
+                return $"Cannot harvest {activeCrop.CropName} with {equippedItem.ItemName} (Requires {activeCrop.RequiredHarvestTool})\n{inspectHint}";
 
-            return $"[Hold LMB] Harvest {activeCrop.CropName} ({HarvestWindowLabel})\n{inspectHint}";
+            if (!IsInHarvestWindow)
+                return $"{activeCrop.CropName} not ready to harvest ({growthProgressPercent:F0}%)\n{inspectHint}";
+
+            return $"[Hold LMB] Harvest {activeCrop.CropName} with {equippedItem.ItemName} ({HarvestWindowLabel})\n{inspectHint}";
         }
 
         if (!CanInteract(equippedItem))
@@ -713,7 +718,7 @@ public class FieldData : MonoBehaviour, IInteractable
         }
         else if (context.EquippedItem.ToolType == ToolType.SeedPacket && context.EquippedItem.IsSeed)
             TryPlantCrop(context.EquippedItem.AssociatedCrop);
-        else if (context.EquippedItem.ToolType == ToolType.HarvestTool && CanInteract(context.EquippedItem))
+        else if (IsHarvestTool(context.EquippedItem.ToolType) && CanInteract(context.EquippedItem))
             TryHarvestCrop(out _);
     }
 
@@ -1112,8 +1117,9 @@ public class FieldData : MonoBehaviour, IInteractable
         if (activeCrop == null || soilType == null)
             return true;
 
-        if (activeCrop.PreferredSoilType != null)
-            return activeCrop.PreferredSoilType == soilType;
+        SoilTypeSO preferedSoil = SoilSamplingManager.Instance.GetSoilTypeSO(activeCrop.PreferredSoil);
+        if (preferedSoil != null)
+            return preferedSoil == soilType;
 
         string normalizedFieldSoil = soilType.soilType.ToString();
         string normalizedPreferred = activeCrop.PreferredSoil.ToString();
@@ -1226,7 +1232,9 @@ public class FieldData : MonoBehaviour, IInteractable
         if (!HasActiveCrop || !IsInHarvestWindow)
             return false;
 
+        Vector3 harvestPos = spawnedCrop != null ? spawnedCrop.position : fieldCollider.bounds.center;
         harvestRecord = FinalizeAndResetField(true);
+
         return harvestRecord != null;
     }
 
@@ -1310,6 +1318,16 @@ public class FieldData : MonoBehaviour, IInteractable
         }
 
         return record;
+    }
+
+    private bool IsHarvestTool(ToolType type)
+    {
+        return type == ToolType.Sickle || type == ToolType.DiggingFork;
+    }
+
+    private bool IsCorrectHarvestToolForActiveCrop(ToolType equippedTool)
+    {
+        return HasActiveCrop && IsHarvestTool(equippedTool) && activeCrop.RequiredHarvestTool == equippedTool;
     }
 
     private void OnEnable()

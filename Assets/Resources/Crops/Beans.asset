@@ -16,12 +16,15 @@ MonoBehaviour:
   fertilizerOrganicMatterInputPerHour: 0.005
   cropName: Beans
   cropPrefab: {fileID: 1777768659258936508, guid: 214d8cdcb59f34f4f94d87e8bb16479c, type: 3}
-  preferredSoil: 0
+  preferredSoil: 2004
+  nonPreferredSoilYieldMultiplier: 0.9
   minPlantingTempC: 5
   optimalMoistureRange: {x: 40, y: 65}
   requiredNitrogenKgHa: 110
+  earliestPlantingMonth: 1
+  latestPlantingMonth: 12
   baseTempC: 8
-  requiredGDD: 5
+  requiredGDD: 15
   growthStages:
   - stageName: seedling
     minProgressPercent: 0
@@ -42,8 +45,6 @@ MonoBehaviour:
   nitrogenInputPerHour: 15
   phosphorusInputPerHour: 4
   potassiumInputPerHour: 8
-  earliestPlantingMonth: 1
-  latestPlantingMonth: 12
   climateType: Warm Temeratur
   optimalTempRangeC: {x: 0, y: 26}
   frostLethalTempC: -4
@@ -57,6 +58,7 @@ MonoBehaviour:
   afterLegumeNitrogenMultiplier: 0.85
   postHarvestNitrogenCarryoverKgHa: 0
   approachingMaturityPercent: 85
+  requiredHarvestTool: 8
   maxOptimalMaturityPercent: 115
   overripeQualityLossPerHour: 0.35
   growingRequirements: Frost-sensitive. Needs full sun and steady moisture during

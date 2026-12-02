@@ -15,6 +15,6 @@ MonoBehaviour:
   itemName: Hand Hoe
   toolType: 7
   heldPrefab: {fileID: 0}
-  icon: {fileID: 0}
+  icon: {fileID: -5284953048322719784, guid: 540d83343329b674ea1f10ed008c60ca, type: 3}
   associatedCrop: {fileID: 0}
   operationDescription: hoe

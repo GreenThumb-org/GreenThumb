@@ -10,7 +10,8 @@ public enum ToolType
     WateringCan,
     FertilizerSpreader,
     HandHoe,
-    HarvestTool
+    Sickle,
+    DiggingFork
 }
 
 [CreateAssetMenu(fileName = "NewHotbarItem", menuName = "Greenthumb/Hotbar Item")]

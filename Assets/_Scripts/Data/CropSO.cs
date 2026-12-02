@@ -2,14 +2,6 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-public enum SoilType
-{
-    ClayLoam,
-    SandyLoam,
-    SiltLoam,
-    HeavyClay
-}
-
 public enum CropFamily
 {
     Cereal,
@@ -40,8 +32,7 @@ public class CropSO : ScriptableObject
     [SerializeField] private GameObject cropPrefab;
 
     [Header("Planting & Soil Suitability")]
-    [SerializeField] private SoilType preferredSoil = SoilType.ClayLoam;
-    [SerializeField] private SoilTypeSO preferredSoilType;
+    [SerializeField] private SoilTypes preferredSoil = SoilTypes.ClayLoam;
     [Range(0.5f, 1.2f)][SerializeField] private float nonPreferredSoilYieldMultiplier = 0.90f;
     [SerializeField] private float minPlantingTempC = 5f;
     [SerializeField] private Vector2 optimalMoistureRange = new Vector2(40f, 65f);
@@ -89,6 +80,7 @@ public class CropSO : ScriptableObject
     [Header("Growth, Maturity & Harvest Window")]
     [Tooltip("Growth % at which the crop visibly approaches maturity.")]
     [Range(50f, 99f)][SerializeField] private float approachingMaturityPercent = 85f;
+    [SerializeField] private ToolType requiredHarvestTool = ToolType.Sickle;
 
     [Tooltip("Upper growth % bound of the optimal harvest window before overripening begins.")]
     [Range(100f, 150f)][SerializeField] private float maxOptimalMaturityPercent = 115f;
@@ -108,12 +100,13 @@ public class CropSO : ScriptableObject
 
     public string CropName => cropName;
     public GameObject CropPrefab => cropPrefab;
-    public SoilType PreferredSoil => preferredSoil;
+    public SoilTypes PreferredSoil => preferredSoil;
     public float MinPlantingTempC => minPlantingTempC;
     public Vector2 OptimalMoistureRange => optimalMoistureRange;
     public float RequiredNitrogenKgHa => requiredNitrogenKgHa;
     public int EarliestPlantingMonth => earliestPlantingMonth;
     public int LatestPlantingMonth => latestPlantingMonth;
+    public ToolType RequiredHarvestTool => requiredHarvestTool;
     public float BaseTempC => baseTempC;
     public float RequiredGDD => requiredGDD;
     public IReadOnlyList<CropGrowthStage> GrowthStages => growthStages;
@@ -125,7 +118,6 @@ public class CropSO : ScriptableObject
     public float HeatStressTempC => heatStressTempC;
     public float StressHealthPenaltyPerHour => stressHealthPenaltyPerHour;
     public float BaseYieldKgHa => baseYieldKgHa;
-    public SoilTypeSO PreferredSoilType => preferredSoilType;
     public float NonPreferredSoilYieldMultiplier => nonPreferredSoilYieldMultiplier;
 
     public float ApproachingMaturityPercent => approachingMaturityPercent;

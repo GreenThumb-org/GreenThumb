@@ -24,6 +24,10 @@ public class SoilSamplingManager : MonoBehaviour
     public int RequiredCount => requiredSubsamples;
     public bool HasCompleteCompositeSample => sampledField != null && sampleLocations.Count >= requiredSubsamples;
 
+    private const string ResourcesFolderName = "SoilTypes";
+    internal List<SoilTypeSO> soilTypes = new List<SoilTypeSO>();
+    [SerializeField] private List<SoilTypeSO> excludedSoilTypes = new List<SoilTypeSO>();
+
     private void Awake()
     {
         if (Instance != null && Instance != this)
@@ -33,6 +37,21 @@ public class SoilSamplingManager : MonoBehaviour
         }
 
         Instance = this;
+
+        LoadDataFromResources();
+    }
+
+    private void LoadDataFromResources()
+    {
+        SoilTypeSO[] loadedData = Resources.LoadAll<SoilTypeSO>(ResourcesFolderName);
+
+        foreach (SoilTypeSO item in loadedData)
+        {
+            if (excludedSoilTypes.Contains(item))
+                continue;
+
+            soilTypes.Add(item);
+        }
     }
 
     public bool IsReadyToAnalyzeField(FieldData field)
@@ -144,5 +163,19 @@ public class SoilSamplingManager : MonoBehaviour
     internal void SetUI(SoilTestResultsUI ui)
     {
         resultsUI = ui;
+    }
+
+    public SoilTypeSO GetSoilTypeSO(SoilTypes targetSoilType)
+    {
+        if (soilTypes.Count == 0)
+            LoadDataFromResources();
+
+        for (int i = 0; i < soilTypes.Count; i++)
+        {
+            if (soilTypes[i] != null && soilTypes[i].soilType == targetSoilType)
+                return soilTypes[i];
+        }
+
+        return null;
     }
 }

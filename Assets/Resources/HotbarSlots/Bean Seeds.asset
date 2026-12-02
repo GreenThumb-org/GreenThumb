@@ -15,6 +15,6 @@ MonoBehaviour:
   itemName: Beans Seeds
   toolType: 4
   heldPrefab: {fileID: 9214153565630270360, guid: 3fa93707cd39aee48a5a3be102347098, type: 3}
-  icon: {fileID: 21300000, guid: af700a5def17e9d4c923de67f40387af, type: 3}
+  icon: {fileID: -7195245466005513295, guid: 9007d48452704f347aac75842a711f2b, type: 3}
   associatedCrop: {fileID: 11400000, guid: f20cedd4f5ffdc54e92c39fe93268287, type: 2}
   operationDescription: oh yes carrot seeds

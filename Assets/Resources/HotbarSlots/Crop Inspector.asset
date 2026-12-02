@@ -15,6 +15,6 @@ MonoBehaviour:
   itemName: Crop Inspector
   toolType: 3
   heldPrefab: {fileID: 0}
-  icon: {fileID: -7345333740868765516, guid: 6863520bb8a7cc2488d1f8ce10fe2b9f, type: 3}
+  icon: {fileID: -1324285947268039945, guid: f6c21b5a652bd84458751635c3e2d2db, type: 3}
   associatedCrop: {fileID: 0}
   operationDescription: inspect croperoons

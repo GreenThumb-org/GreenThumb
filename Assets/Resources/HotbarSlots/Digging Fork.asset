@@ -10,11 +10,11 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f2f868f96d087a9438d2860e4ed83bd4, type: 3}
-  m_Name: Harvest Tool
+  m_Name: Digging Fork
   m_EditorClassIdentifier: Assembly-CSharp::HotbarItemSO
-  itemName: Harvest Tool
-  toolType: 8
+  itemName: Digging Fork
+  toolType: 9
   heldPrefab: {fileID: 0}
-  icon: {fileID: 0}
+  icon: {fileID: -4198482325800915398, guid: 0441f6262b7b4bc48ab78e0b4f8a5693, type: 3}
   associatedCrop: {fileID: 0}
-  operationDescription: harvest crops
+  operationDescription: harvest buried crops
