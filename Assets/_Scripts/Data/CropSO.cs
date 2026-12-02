@@ -41,9 +41,13 @@ public class CropSO : ScriptableObject
 
     [Header("Planting & Soil Suitability")]
     [SerializeField] private SoilType preferredSoil = SoilType.ClayLoam;
+    [SerializeField] private SoilTypeSO preferredSoilType;
+    [Range(0.5f, 1.2f)][SerializeField] private float nonPreferredSoilYieldMultiplier = 0.90f;
     [SerializeField] private float minPlantingTempC = 5f;
     [SerializeField] private Vector2 optimalMoistureRange = new Vector2(40f, 65f);
     [SerializeField] private float requiredNitrogenKgHa = 120f;
+    [Range(1, 12)][SerializeField] private int earliestPlantingMonth = 3;
+    [Range(1, 12)][SerializeField] private int latestPlantingMonth = 10;
 
     [Header("Growth & GDD")]
     [SerializeField] private float baseTempC = 4f;
@@ -60,10 +64,6 @@ public class CropSO : ScriptableObject
     [Min(0f)] public float nitrogenInputPerHour = 15f;
     [Min(0f)] public float phosphorusInputPerHour = 4f;
     [Min(0f)] public float potassiumInputPerHour = 8f;
-
-    [Header("Planting & Soil Suitability")]
-    [Range(1, 12)][SerializeField] private int earliestPlantingMonth = 3;
-    [Range(1, 12)][SerializeField] private int latestPlantingMonth = 10;
 
     [Header("Stress Thresholds & Yield")]
     [SerializeField] private string climateType = "Temperate";
@@ -125,6 +125,8 @@ public class CropSO : ScriptableObject
     public float HeatStressTempC => heatStressTempC;
     public float StressHealthPenaltyPerHour => stressHealthPenaltyPerHour;
     public float BaseYieldKgHa => baseYieldKgHa;
+    public SoilTypeSO PreferredSoilType => preferredSoilType;
+    public float NonPreferredSoilYieldMultiplier => nonPreferredSoilYieldMultiplier;
 
     public float ApproachingMaturityPercent => approachingMaturityPercent;
     public float MaxOptimalMaturityPercent => maxOptimalMaturityPercent;

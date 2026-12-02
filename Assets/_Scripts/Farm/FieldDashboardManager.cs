@@ -96,7 +96,8 @@ public class FieldDashboardManager : MonoBehaviour
         if (activeField.HasActiveCrop)
         {
             activeField.EvaluateRotation(activeField.ActiveCrop, out _, out _, out string activeRotationNote);
-            cropInfoText.text = $"Crop: {activeField.CropType}\n" + $"Stage: {activeField.GrowthStage} ({activeField.GrowthProgress:F1}%)\n" + $"Maturity: {activeField.HarvestWindowLabel}\n" + $"Health: {activeField.Health:F1}%\n" + $"Rotation: {activeRotationNote}\n" + $"{historyBlock}";
+            float estYield = activeField.CalculateFinalYield(out float estPct, out _);
+            cropInfoText.text = $"Crop: {activeField.CropType}\n" + $"Stage: {activeField.GrowthStage} ({activeField.GrowthProgress:F1}%)\n" + $"Maturity: {activeField.HarvestWindowLabel}\n" + $"Est. Yield: {estYield:F0} kg/ha ({estPct:F0}%)\n" + $"Health: {activeField.Health:F1}%\n" + $"Rotation: {activeRotationNote}\n" + $"{historyBlock}";
             cropRequirementsText.text = activeField.ActiveCrop.GetFormattedRequirements();
         }
         else if (!activeField.IsPrepared)
@@ -159,17 +160,21 @@ public class FieldDashboardManager : MonoBehaviour
     private string FormatCropHistory(FieldData field)
     {
         if (field.CropHistory == null || field.CropHistory.Count == 0)
-            return "Previous Crops: None recorded";
+            return "Season Review History: None recorded";
 
         List<string> entries = new List<string>();
         for (int i = 0; i < field.CropHistory.Count; i++)
         {
             CropHistoryRecord rec = field.CropHistory[i];
-            string outcome = rec.wasHarvested ? "Harvested" : "Cleared";
-            entries.Add($"{rec.seasonLabel}: {rec.cropName} ({outcome})");
+            string factorSummary = (rec.mainYieldFactors != null && rec.mainYieldFactors.Count > 0) ? string.Join(", ", rec.mainYieldFactors) : "No factors recorded";
+
+            if (rec.wasHarvested)
+                entries.Add($"{rec.seasonLabel}: {rec.cropName} — {rec.finalYieldKgHa:F0} kg/ha ({rec.yieldPotentialPercent:F0}%)\n   Factors: {factorSummary}");
+            else
+                entries.Add($"{rec.seasonLabel}: {rec.cropName} (Cleared — {factorSummary})");
         }
 
-        return "Previous Crops:\n• " + string.Join("\n• ", entries);
+        return "Season Review History:\n• " + string.Join("\n• ", entries);
     }
 
     private void OnDestroy()
