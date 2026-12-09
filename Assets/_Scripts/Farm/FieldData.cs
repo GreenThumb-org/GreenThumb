@@ -160,6 +160,23 @@ public class FieldData : MonoBehaviour, IInteractable
     public FieldData ParentField => this;
     public bool IsPrepared => isPrepared;
 
+    private int seasonIrrigationCount;
+    private float seasonIrrigationAdded;
+    private int seasonFertilizerCount;
+    private float seasonNitrogenApplied;
+    private float seasonPhosphorusApplied;
+    private float seasonPotassiumApplied;
+
+    private float startSeasonNitrogenKgHa;
+    private float startSeasonPhosphorusMgKg;
+    private float startSeasonPotassiumMgKg;
+    private float startSeasonMoisturePercent;
+
+    private float peakPestRiskPercent;
+    private float highPestHours;
+    private bool frostEventOccurred;
+    private string rotationPestSummary;
+
     private void Awake()
     {
         fieldCollider = GetComponent<BoxCollider>();
@@ -201,7 +218,6 @@ public class FieldData : MonoBehaviour, IInteractable
         growthProgressPercent = 0f;
         overripeQualityPenalty = 0f;
         healthPercent = 100f;
-        pestRiskPercent = 0f;
 
         pendingDevHours = 0f;
         weightedTempSum = 0f;
@@ -216,6 +232,23 @@ public class FieldData : MonoBehaviour, IInteractable
         nitrogenDeficitHours = 0f;
         weedCompetitionHours = 0f;
         legumeRotationBonusApplied = 0f;
+
+        seasonIrrigationCount = 0;
+        seasonIrrigationAdded = 0f;
+        seasonFertilizerCount = 0;
+        seasonNitrogenApplied = 0f;
+        seasonPhosphorusApplied = 0f;
+        seasonPotassiumApplied = 0f;
+
+        startSeasonNitrogenKgHa = nitrogenLevelKgHa;
+        startSeasonPhosphorusMgKg = phosphorusMgKg;
+        startSeasonPotassiumMgKg = potassiumMgKg;
+        startSeasonMoisturePercent = soilMoisturePercent;
+
+        peakPestRiskPercent = 0f;
+        highPestHours = 0f;
+        frostEventOccurred = false;
+        EvaluateRotation(crop, out _, out _, out rotationPestSummary);
 
         SpawnCropVisual();
         return true;
@@ -417,6 +450,12 @@ public class FieldData : MonoBehaviour, IInteractable
         float basePestChange = (avgHumidity > 75f && avgTempC > 18f) ? 0.5f : -0.2f;
         pestRiskPercent = Mathf.Clamp(pestRiskPercent + ((basePestChange + rotationPestRiskPerHour) * intervalHours), 0f, 100f);
 
+        if (pestRiskPercent > peakPestRiskPercent)
+            peakPestRiskPercent = pestRiskPercent;
+
+        if (pestRiskPercent >= 45f)
+            highPestHours += intervalHours;
+
         // Track seasonal condition hours & apply stress
         TrackConditionExposure(avgTempC, intervalHours);
         ApplyStress(avgTempC, intervalHours);
@@ -468,6 +507,7 @@ public class FieldData : MonoBehaviour, IInteractable
         if (currentTempC <= activeCrop.FrostLethalTempC)
         {
             healthPercent = 0f;
+            frostEventOccurred = true;
             return;
         }
 
@@ -653,8 +693,12 @@ public class FieldData : MonoBehaviour, IInteractable
             return false;
 
         GetSoilHydrology(out float intakeFactor, out _, out _, out _);
+        float previousMoisture = soilMoisturePercent;
         float addedMoisture = irrigationAmount * Mathf.Lerp(0.85f, 1.1f, intakeFactor);
         soilMoisturePercent = Mathf.Clamp(soilMoisturePercent + addedMoisture, 0f, 100f);
+
+        seasonIrrigationCount++;
+        seasonIrrigationAdded += Mathf.Max(0f, soilMoisturePercent - previousMoisture);
         return true;
     }
 
@@ -664,20 +708,22 @@ public class FieldData : MonoBehaviour, IInteractable
             return false;
 
         float nutrientRetention = soilType != null ? 1f - Mathf.Clamp01(soilType.soilNutrientLeachingFactor) : 1f;
+        float addedN = Mathf.Min(maxNitrogenKgHa - nitrogenLevelKgHa, nitrogenPerApplication * nutrientRetention);
+        float addedP = phosphorusPerApplication * nutrientRetention;
+        float addedK = potassiumPerApplication * nutrientRetention;
 
-        nitrogenLevelKgHa = Mathf.Min(maxNitrogenKgHa, nitrogenLevelKgHa + (nitrogenPerApplication * nutrientRetention));
-        phosphorusMgKg += phosphorusPerApplication * nutrientRetention;
-        potassiumMgKg += potassiumPerApplication * nutrientRetention;
+        nitrogenLevelKgHa += addedN;
+        phosphorusMgKg += addedP;
+        potassiumMgKg += addedK;
+
+        seasonFertilizerCount++;
+        seasonNitrogenApplied += addedN;
+        seasonPhosphorusApplied += addedP;
+        seasonPotassiumApplied += addedK;
 
         return true;
     }
 
-    private bool CanFertilizeActiveCrop()
-    {
-        return activeCrop.nitrogenInputPerHour > 0f ||
-               activeCrop.phosphorusInputPerHour > 0f ||
-               activeCrop.potassiumInputPerHour > 0f;
-    }
     private void GetSoilHydrology(out float intakeFactor, out float fieldCapacity, out float drainageRatePerHour, out float evapMultiplier)
     {
         if (soilType != null)
@@ -1269,6 +1315,8 @@ public class FieldData : MonoBehaviour, IInteractable
 
         CropHistoryRecord record = new CropHistoryRecord
         {
+            fieldName = fieldName,
+            yearNumber = TimeManager.Instance != null ? TimeManager.Instance.CurrentYear : 1,
             crop = activeCrop,
             cropName = activeCrop.CropName,
             cropFamily = activeCrop.Family,
@@ -1279,8 +1327,21 @@ public class FieldData : MonoBehaviour, IInteractable
             yieldPotentialPercent = yieldPct,
             qualityScorePercent = finalQuality,
             qualityGrade = qualityGrade,
+            irrigationCount = seasonIrrigationCount,
+            totalIrrigationAddedPercent = seasonIrrigationAdded,
+            fertilizerCount = seasonFertilizerCount,
+            totalNitrogenAppliedKgHa = seasonNitrogenApplied,
+            totalPhosphorusAppliedMgKg = seasonPhosphorusApplied,
+            totalPotassiumAppliedMgKg = seasonPotassiumApplied,
+            nitrogenDeltaKgHa = nitrogenLevelKgHa - startSeasonNitrogenKgHa,
+            phosphorusDeltaMgKg = phosphorusMgKg - startSeasonPhosphorusMgKg,
+            potassiumDeltaMgKg = potassiumMgKg - startSeasonPotassiumMgKg,
+            moistureDeltaPercent = soilMoisturePercent - startSeasonMoisturePercent,
+            peakPestRiskPercent = peakPestRiskPercent,
+            pestDiseaseSummary = BuildPestDiseaseSummary(),
             mainYieldFactors = yieldFactors,
-            qualityFactors = qualityFactors
+            qualityFactors = qualityFactors,
+            stressEvents = BuildSeasonStressExplanations()
         };
 
         cropHistory.Add(record);
@@ -1328,6 +1389,68 @@ public class FieldData : MonoBehaviour, IInteractable
     private bool IsCorrectHarvestToolForActiveCrop(ToolType equippedTool)
     {
         return HasActiveCrop && IsHarvestTool(equippedTool) && activeCrop.RequiredHarvestTool == equippedTool;
+    }
+
+    private string BuildPestDiseaseSummary()
+    {
+        string pressureLevel = peakPestRiskPercent switch
+        {
+            < 15f => $"Low pest/disease pressure (peak {peakPestRiskPercent:F0}%)",
+            < 45f => $"Moderate pest activity (peak {peakPestRiskPercent:F0}%, {highPestHours:F0}h elevated risk)",
+            _ => $"High pest/disease outbreak (peak {peakPestRiskPercent:F0}%, {highPestHours:F0}h damaging pressure)"
+        };
+
+        if (!string.IsNullOrEmpty(rotationPestSummary))
+            return $"{pressureLevel} — {rotationPestSummary}";
+
+        return pressureLevel;
+    }
+
+    private List<string> BuildSeasonStressExplanations()
+    {
+        List<string> events = new List<string>();
+        float safeHours = Mathf.Max(1f, totalSeasonHours);
+
+        if (frostEventOccurred)
+            events.Add($"Lethal frost event (<= {activeCrop.FrostLethalTempC:F1}°C) caused total stand loss");
+
+        if (droughtStressHours / safeHours >= 0.12f)
+            events.Add($"Drought stress ({droughtStressHours:F0}h below {activeCrop.OptimalMoistureRange.x:F0}% moisture) reduced canopy vigor and grain/tuber fill");
+
+        if (waterloggedStressHours / safeHours >= 0.12f)
+            events.Add($"Waterlogging ({waterloggedStressHours:F0}h above {activeCrop.OptimalMoistureRange.y:F0}% moisture) restricted root oxygen and lowered quality");
+
+        if (heatStressHours / safeHours >= 0.10f)
+            events.Add($"Heat stress ({heatStressHours:F0}h above {activeCrop.HeatStressTempC:F0}°C) slowed development rate and caused surface blemishes");
+
+        if (coldStressHours / safeHours >= 0.25f)
+            events.Add($"Cool temperatures ({coldStressHours:F0}h below {activeCrop.OptimalTempRangeC.x:F0}°C) delayed GDD maturity progress");
+
+        if (nitrogenDeficitHours / safeHours >= 0.15f)
+            events.Add($"Nitrogen deficiency ({nitrogenDeficitHours:F0}h below threshold) slowed vegetative growth and capped yield potential");
+
+        if (weedCompetitionHours / safeHours >= 0.15f)
+            events.Add($"Weed competition ({weedCompetitionHours:F0}h >35% cover) drained soil water/N and slowed crop growth");
+
+        if (highPestHours >= 6f)
+            events.Add($"Sustained pest pressure ({highPestHours:F0}h >=45% risk) degraded market quality");
+
+        if (events.Count == 0)
+            events.Add("No major abiotic or biotic stress events; steady GDD development throughout cycle");
+
+        return events;
+    }
+
+    public string GetOngoingSeasonStatusLine()
+    {
+        if (!HasActiveCrop)
+            return $"{fieldName} ({SoilTypeName}): Fallow — Moisture {soilMoisturePercent:F0}%, N {nitrogenLevelKgHa:F0} kg/ha, Weeds {weedPressurePercent:F0}%";
+
+        float estYield = CalculateFinalYield(out float estPct, out _);
+        float estQual = CalculateCropQuality(out string estGrade, out _);
+        List<string> activeStress = BuildSeasonStressExplanations();
+
+        return $"{fieldName} ({SoilTypeName}): {activeCrop.CropName} [{GrowthStage}, {GrowthProgress:F0}%]\n" + $"   Projected: {estYield:F0} kg/ha ({estPct:F0}%) | Est. Quality: {estQual:F0}% [{estGrade}]\n" + $"   Inputs: {seasonIrrigationCount}x Water (+{seasonIrrigationAdded:F0}%), {seasonFertilizerCount}x Fertilizer (+{seasonNitrogenApplied:F0} N)\n" + $"   Soil Shift: ?N {(nitrogenLevelKgHa - startSeasonNitrogenKgHa):+0;-0;0} kg/ha, ?Moisture {(soilMoisturePercent - startSeasonMoisturePercent):+0;-0;0}%\n" + $"   Pests: {BuildPestDiseaseSummary()}\n" + $"   Stress Impact: {string.Join("; ", activeStress)}";
     }
 
     private void OnEnable()
