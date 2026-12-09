@@ -10,6 +10,7 @@ public class FieldManager : MonoBehaviour
     [SerializeField] private RegionSO currentRegion;
 
     public IReadOnlyList<FieldData> Fields => fields;
+    public RegionSO CurrentRegion => currentRegion;
 
     private void Awake()
     {
@@ -22,6 +23,8 @@ public class FieldManager : MonoBehaviour
         Instance = this;
 
         FieldData[] existingFields = FindObjectsByType<FieldData>(FindObjectsSortMode.None);
+        System.Array.Sort(existingFields, (a, b) => string.CompareOrdinal(a.FieldName, b.FieldName));
+
         for (int i = 0; i < existingFields.Length; i++)
             RegisterField(existingFields[i]);
     }
@@ -33,6 +36,21 @@ public class FieldManager : MonoBehaviour
 
         fields.Add(field);
         ApplySoilProfileToField(field, fields.Count - 1);
+    }
+
+    public void InitializeNewFarm(RegionSO newRegion = null)
+    {
+        if (newRegion != null)
+            currentRegion = newRegion;
+
+        for (int i = 0; i < fields.Count; i++)
+        {
+            if (fields[i] == null)
+                continue;
+
+            fields[i].ClearField(wasHarvested: false);
+            ApplySoilProfileToField(fields[i], i);
+        }
     }
 
     [ContextMenu("Apply Region To Fields")]

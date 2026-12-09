@@ -300,7 +300,7 @@ MonoBehaviour:
   airAcceleration: 2.5
   maxSlopeAngle: 45
   playerCamera: {fileID: 7162588424179595686}
-  mouseSensitivity: 3
+  mouseSensitivity: 2.5
   maxLookAngle: 90
   jumpForce: 6.5
   fallMultiplier: 2.5

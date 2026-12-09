@@ -1,21 +1,58 @@
+using System;
 using System.Collections;
 using System.Globalization;
 using UnityEngine;
 
+public enum FarmSeason
+{
+    Spring,
+    Summer,
+    Autumn,
+    Winter
+}
+
 public class TimeManager : MonoBehaviour
 {
     public static TimeManager Instance { get; private set; }
+    public static event Action OnTimeAdvanced;
 
-    [Tooltip("Time intervals add up when reaching 1 they move to the next data Point")]
-    [SerializeField] private float TimeProgessionSpeed = 0.1f;
-
-    [Tooltip("The number which has to be reached to get to the next data point")]
+    [Header("Tick Speed")]
+    [Tooltip("time intervals add up, when reaching TimeProgressionUnit, 1 playable hour elapses")]
+    [SerializeField] private float TimeProgessionSpeed = 0.25f;
     [SerializeField] private float TimeProgressionUnit = 1f;
-
-    [Tooltip("When False The game Time is running when true it is stopped")]
     [SerializeField] public bool IsPaused;
 
+    [Header("Seasonal Compression")]
+    [Tooltip("Playable days per season (10 days/season = 40 days/year).")]
+    [Range(7, 60)][SerializeField] private int playableDaysPerSeason = 10;
+    [Range(0, 23)][SerializeField] private int dayStartHour = 6;
+
     private Coroutine timeCoroutine;
+    private int currentDataIndex;
+    private float calendarHoursAccumulator;
+
+    private int currentYear = 1;
+    private FarmSeason currentSeason = FarmSeason.Spring;
+    private int currentDayInSeason = 1;
+    private int currentHourOfDay = 6;
+
+    public int PlayableDaysPerSeason => playableDaysPerSeason;
+    public int CurrentYear => currentYear;
+    public FarmSeason CurrentSeason => currentSeason;
+    public int CurrentDayInSeason => currentDayInSeason;
+    public int CurrentHourOfDay => currentHourOfDay;
+    public bool IsOffSeason => currentSeason == FarmSeason.Winter;
+
+    public float CalendarCompressionMultiplier => 365f / Mathf.Max(4f, playableDaysPerSeason * 4f);
+
+    public string SeasonActivityHint => currentSeason switch
+    {
+        FarmSeason.Spring => "Planning, Soil Prep & Sowing",
+        FarmSeason.Summer => "Crop Growth, Irrigation & Scouting",
+        FarmSeason.Autumn => "Harvest Window & Soil Recovery",
+        FarmSeason.Winter => "Off-Season (Review Logs or Skip to Spring)",
+        _ => string.Empty
+    };
 
     private void Awake()
     {
@@ -30,9 +67,31 @@ public class TimeManager : MonoBehaviour
         DontDestroyOnLoad(gameObject);
     }
 
-    public IEnumerator StartTime()
+    public void BeginTime(int startDataIndex = -1)
     {
-        int timeCounter = 0;
+        if (timeCoroutine != null)
+            StopCoroutine(timeCoroutine);
+
+        if (WeatherDataManager.Instance != null && WeatherDataManager.Instance.WeatherDataPoints != null && WeatherDataManager.Instance.WeatherDataPoints.Length > 0)
+        {
+            currentDataIndex = startDataIndex >= 0 ? Mathf.Clamp(startDataIndex, 0, WeatherDataManager.Instance.WeatherDataPoints.Length - 1) : WeatherDataManager.Instance.FindSpringStartIndex();
+            WeatherDataManager.Instance.CurrentDataPoint = WeatherDataManager.Instance.WeatherDataPoints[currentDataIndex];
+        }
+        else
+            currentDataIndex = 0;
+
+        currentYear = 1;
+        currentSeason = FarmSeason.Spring;
+        currentDayInSeason = 1;
+        currentHourOfDay = dayStartHour;
+        calendarHoursAccumulator = 0f;
+
+        OnTimeAdvanced?.Invoke();
+        timeCoroutine = StartCoroutine(RunTimeLoop());
+    }
+
+    private IEnumerator RunTimeLoop()
+    {
         float timeStepCounter = 0f;
 
         if (TimeProgessionSpeed <= 0f || TimeProgressionUnit <= 0f)
@@ -43,8 +102,6 @@ public class TimeManager : MonoBehaviour
 
         if (WeatherDataManager.Instance == null || WeatherDataManager.Instance.WeatherDataPoints == null || WeatherDataManager.Instance.WeatherDataPoints.Length == 0)
             yield break;
-
-        WeatherDataManager.Instance.CurrentDataPoint = WeatherDataManager.Instance.WeatherDataPoints[0];
 
         while (true)
         {
@@ -59,66 +116,117 @@ public class TimeManager : MonoBehaviour
             if (timeStepCounter >= TimeProgressionUnit)
             {
                 timeStepCounter -= TimeProgressionUnit;
-                int nextTimeCounter = timeCounter + 1;
-
-                if (nextTimeCounter >= WeatherDataManager.Instance.WeatherDataPoints.Length)
-                    yield break;
-
-                WeatherDataPoint previousDataPoint = WeatherDataManager.Instance.WeatherDataPoints[timeCounter];
-                WeatherDataPoint nextDataPoint = WeatherDataManager.Instance.WeatherDataPoints[nextTimeCounter];
-
-                if (!TryGetHoursElapsed(previousDataPoint, nextDataPoint, out float hoursElapsed))
-                    yield break;
-
-                timeCounter = nextTimeCounter;
-                WeatherDataManager.Instance.CurrentDataPoint = nextDataPoint;
-
-                if (FieldManager.Instance != null)
-                    FieldManager.Instance.SimulateAllFields(nextDataPoint, hoursElapsed);
-                if (WeatherVisualManager.Instance != null)
-                    WeatherVisualManager.Instance.UpdateParticleSystem();
+                AdvancePlayableHours(1);
             }
 
             yield return new WaitForSeconds(1f);
         }
     }
 
-    private bool TryGetHoursElapsed(WeatherDataPoint previousDataPoint, WeatherDataPoint nextDataPoint, out float hoursElapsed)
+    public void AdvancePlayableHours(int playableHours)
     {
-        hoursElapsed = 0f;
+        if (playableHours <= 0 || WeatherDataManager.Instance == null || WeatherDataManager.Instance.WeatherDataPoints == null)
+            return;
+
+        WeatherDataPoint[] points = WeatherDataManager.Instance.WeatherDataPoints;
+        if (points.Length == 0)
+            return;
+
+        for (int h = 0; h < playableHours; h++)
+        {
+            StepPlayableClockOneHour();
+
+            calendarHoursAccumulator += CalendarCompressionMultiplier;
+            int targetCalendarHours = Mathf.FloorToInt(calendarHoursAccumulator);
+            calendarHoursAccumulator -= targetCalendarHours;
+
+            float simulatedCalendarHours = 0f;
+            int safetySteps = 0;
+
+            while (simulatedCalendarHours < targetCalendarHours && safetySteps < 48)
+            {
+                safetySteps++;
+                int nextIndex = (currentDataIndex + 1) % points.Length;
+                WeatherDataPoint prevPoint = points[currentDataIndex];
+                WeatherDataPoint nextPoint = points[nextIndex];
+
+                float stepHours = GetHoursElapsedOrFallback(prevPoint, nextPoint, 1f);
+                currentDataIndex = nextIndex;
+                WeatherDataManager.Instance.CurrentDataPoint = nextPoint;
+
+                if (FieldManager.Instance != null)
+                    FieldManager.Instance.SimulateAllFields(nextPoint, stepHours);
+
+                simulatedCalendarHours += stepHours;
+            }
+        }
+
+        if (WeatherVisualManager.Instance != null)
+            WeatherVisualManager.Instance.UpdateParticleSystem();
+
+        OnTimeAdvanced?.Invoke();
+    }
+
+    public void SleepToNextDay()
+    {
+        int hoursUntilMorning = (dayStartHour - currentHourOfDay + 24) % 24;
+        if (hoursUntilMorning == 0)
+            hoursUntilMorning = 24;
+
+        AdvancePlayableHours(hoursUntilMorning);
+    }
+
+    public void SkipOffSeasonToSpring()
+    {
+        if (currentSeason != FarmSeason.Winter)
+            return;
+
+        int maxGuardHours = (playableDaysPerSeason + 2) * 24;
+        int stepped = 0;
+
+        while (currentSeason == FarmSeason.Winter && stepped < maxGuardHours)
+        {
+            SleepToNextDay();
+            stepped += 24;
+        }
+    }
+
+    private void StepPlayableClockOneHour()
+    {
+        currentHourOfDay++;
+        if (currentHourOfDay < 24)
+            return;
+
+        currentHourOfDay = 0;
+        currentDayInSeason++;
+
+        if (currentDayInSeason <= playableDaysPerSeason)
+            return;
+
+        currentDayInSeason = 1;
+        if (currentSeason == FarmSeason.Winter)
+        {
+            currentSeason = FarmSeason.Spring;
+            currentYear++;
+        }
+        else
+            currentSeason = (FarmSeason)((int)currentSeason + 1);
+    }
+
+    private float GetHoursElapsedOrFallback(WeatherDataPoint previousDataPoint, WeatherDataPoint nextDataPoint, float fallbackHours)
+    {
         const string timeFormat = "yyyy-MM-dd HH:mm";
-        if (!System.DateTime.TryParseExact(previousDataPoint.time, timeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out System.DateTime previousTime) ||
-            !System.DateTime.TryParseExact(nextDataPoint.time, timeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out System.DateTime nextTime))
-        {
-            Debug.LogError("Weather data contains an invalid timestamp; time progression stopped.");
-            return false;
-        }
+        if (!DateTime.TryParseExact(previousDataPoint.time, timeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime previousTime) || !DateTime.TryParseExact(nextDataPoint.time, timeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime nextTime))
+            return fallbackHours;
 
-        hoursElapsed = (float)(nextTime - previousTime).TotalHours;
-        if (hoursElapsed <= 0f)
-        {
-            Debug.LogError("Weather data timestamps must be in ascending order; time progression stopped.");
-            return false;
-        }
-
-        return true;
+        float hours = (float)(nextTime - previousTime).TotalHours;
+        return hours > 0f ? hours : fallbackHours;
     }
 
     public void ToggleTimeStop()
     {
         IsPaused = !IsPaused;
-        if (IsPaused)
-            Debug.Log("Paused");
-        else
-            Debug.Log("Unpaused");
-    }
-
-    public void BeginTime()
-    {
-        if (timeCoroutine != null)
-            StopCoroutine(timeCoroutine);
-
-        timeCoroutine = StartCoroutine(StartTime());
+        OnTimeAdvanced?.Invoke();
     }
 
     public void StopTime()
