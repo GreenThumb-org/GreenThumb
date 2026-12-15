@@ -922,6 +922,9 @@ public class FieldData : MonoBehaviour, IInteractable
 
     private string GetCurrentSeasonLabel()
     {
+        if (TimeManager.Instance != null)
+            return $"Year {TimeManager.Instance.CurrentYear} — {TimeManager.Instance.CurrentSeason}";
+
         WeatherDataPoint weather = WeatherDataManager.Instance != null ? WeatherDataManager.Instance.CurrentDataPoint : null;
         if (weather != null && System.DateTime.TryParseExact(weather.time, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out System.DateTime dt))
         {
@@ -953,6 +956,16 @@ public class FieldData : MonoBehaviour, IInteractable
             float reductionPerPatch = 100f / Mathf.Max(1, maxWeedPatches);
             weedPressurePercent = Mathf.Max(0f, weedPressurePercent - reductionPerPatch);
         }
+    }
+
+    public void ApplyWinterOffSeasonTransition()
+    {
+        if (HasActiveCrop)
+            ClearField(wasHarvested: false);
+
+        observationHistory.Clear();
+        weedPressurePercent *= 0.5f;
+        SyncWeedPatchVisuals();
     }
 
     private void ClearAllWeedPatches()

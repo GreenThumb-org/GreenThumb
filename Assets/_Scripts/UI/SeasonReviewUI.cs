@@ -10,10 +10,13 @@ public class SeasonReviewUI : MonoBehaviour
     [SerializeField] private TMP_Text bodyText;
     [SerializeField] private Button previousSeasonButton;
     [SerializeField] private Button nextSeasonButton;
+    [SerializeField] private Button startNextSpringButton;
+    [SerializeField] private TMP_Text startNextSpringButtonText;
     [SerializeField] private Button closeButton;
 
-    [Header("Optional Shortcut Key")]
+    [Header("Shortcut Keys")]
     [SerializeField] private KeyCode toggleKey = KeyCode.Y;
+    [SerializeField] private KeyCode startNextSpringKey = KeyCode.Return;
 
     private int viewedReportIndex = -1;
 
@@ -23,6 +26,8 @@ public class SeasonReviewUI : MonoBehaviour
             previousSeasonButton.onClick.AddListener(ShowPreviousReport);
         if (nextSeasonButton != null)
             nextSeasonButton.onClick.AddListener(ShowNextReport);
+        if (startNextSpringButton != null)
+            startNextSpringButton.onClick.AddListener(OnStartNextSpringClicked);
         if (closeButton != null)
             closeButton.onClick.AddListener(Close);
     }
@@ -33,6 +38,8 @@ public class SeasonReviewUI : MonoBehaviour
             previousSeasonButton.onClick.RemoveListener(ShowPreviousReport);
         if (nextSeasonButton != null)
             nextSeasonButton.onClick.RemoveListener(ShowNextReport);
+        if (startNextSpringButton != null)
+            startNextSpringButton.onClick.RemoveListener(OnStartNextSpringClicked);
         if (closeButton != null)
             closeButton.onClick.RemoveListener(Close);
     }
@@ -46,6 +53,9 @@ public class SeasonReviewUI : MonoBehaviour
             else
                 OpenLatestReport();
         }
+
+        if (reviewPanel != null && reviewPanel.activeSelf && startNextSpringKey != KeyCode.None && Input.GetKeyDown(startNextSpringKey) && TimeManager.Instance != null && TimeManager.Instance.IsOffSeason)
+            OnStartNextSpringClicked();
     }
 
     public void OpenLatestReport()
@@ -74,6 +84,15 @@ public class SeasonReviewUI : MonoBehaviour
         TabletManager.OnTabletToggled?.Invoke(false);
     }
 
+    private void OnStartNextSpringClicked()
+    {
+        if (TimeManager.Instance == null)
+            return;
+
+        TimeManager.Instance.StartNextSpring();
+        Close();
+    }
+
     private void ShowPreviousReport()
     {
         if (viewedReportIndex > 0)
@@ -88,7 +107,7 @@ public class SeasonReviewUI : MonoBehaviour
         if (SeasonSummaryManager.Instance == null)
             return;
 
-        int maxIndex = SeasonSummaryManager.Instance.Reports.Count; // allows viewing live preview at == Count
+        int maxIndex = SeasonSummaryManager.Instance.Reports.Count;
         if (viewedReportIndex < maxIndex)
         {
             viewedReportIndex++;
@@ -102,9 +121,7 @@ public class SeasonReviewUI : MonoBehaviour
         if (mgr == null)
             return;
 
-        SeasonSummaryReport report = (viewedReportIndex >= 0 && viewedReportIndex < mgr.Reports.Count)
-            ? mgr.Reports[viewedReportIndex]
-            : mgr.GenerateLivePreviewReport();
+        SeasonSummaryReport report = (viewedReportIndex >= 0 && viewedReportIndex < mgr.Reports.Count) ? mgr.Reports[viewedReportIndex] : mgr.GenerateLivePreviewReport();
 
         if (titleText != null)
             titleText.text = $"Season Review — {report.title}";
@@ -117,5 +134,13 @@ public class SeasonReviewUI : MonoBehaviour
 
         if (nextSeasonButton != null)
             nextSeasonButton.interactable = viewedReportIndex < mgr.Reports.Count;
+
+        bool isOffSeason = TimeManager.Instance != null && TimeManager.Instance.IsOffSeason;
+        if (startNextSpringButton != null)
+        {
+            startNextSpringButton.gameObject.SetActive(isOffSeason);
+            if (startNextSpringButtonText != null && TimeManager.Instance != null)
+                startNextSpringButtonText.text = $"Start Next Spring (Year {TimeManager.Instance.CurrentYear + 1})";
+        }
     }
 }

@@ -182,14 +182,7 @@ public class TimeManager : MonoBehaviour
         if (currentSeason != FarmSeason.Winter)
             return;
 
-        int maxGuardHours = (playableDaysPerSeason + 2) * 24;
-        int stepped = 0;
-
-        while (currentSeason == FarmSeason.Winter && stepped < maxGuardHours)
-        {
-            SleepToNextDay();
-            stepped += 24;
-        }
+        StartNextSpring();
     }
 
     private void StepPlayableClockOneHour()
@@ -222,6 +215,48 @@ public class TimeManager : MonoBehaviour
 
         float hours = (float)(nextTime - previousTime).TotalHours;
         return hours > 0f ? hours : fallbackHours;
+    }
+
+    public void CompleteGrowingSeasonToOffSeason()
+    {
+        if (currentSeason == FarmSeason.Winter)
+        {
+            OnTimeAdvanced?.Invoke();
+            return;
+        }
+
+        if (FieldManager.Instance != null)
+            FieldManager.Instance.PrepareFieldsForNewSpring();
+
+        currentSeason = FarmSeason.Winter;
+        currentDayInSeason = 1;
+        currentHourOfDay = dayStartHour;
+        calendarHoursAccumulator = 0f;
+
+        OnTimeAdvanced?.Invoke();
+    }
+
+    public void StartNextSpring()
+    {
+        currentYear++;
+        currentSeason = FarmSeason.Spring;
+        currentDayInSeason = 1;
+        currentHourOfDay = dayStartHour;
+        calendarHoursAccumulator = 0f;
+
+        if (WeatherDataManager.Instance != null && WeatherDataManager.Instance.WeatherDataPoints != null && WeatherDataManager.Instance.WeatherDataPoints.Length > 0)
+        {
+            currentDataIndex = WeatherDataManager.Instance.FindSpringStartIndex();
+            WeatherDataManager.Instance.CurrentDataPoint = WeatherDataManager.Instance.WeatherDataPoints[currentDataIndex];
+        }
+
+        if (FieldManager.Instance != null)
+            FieldManager.Instance.PrepareFieldsForNewSpring();
+
+        if (WeatherVisualManager.Instance != null)
+            WeatherVisualManager.Instance.UpdateParticleSystem();
+
+        OnTimeAdvanced?.Invoke();
     }
 
     public void ToggleTimeStop()

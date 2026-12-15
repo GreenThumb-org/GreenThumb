@@ -24,10 +24,16 @@ public class SeasonSummaryManager : MonoBehaviour
     private readonly List<SeasonSummaryReport> reports = new List<SeasonSummaryReport>();
     private FarmSeason lastObservedSeason = FarmSeason.Spring;
     private int lastObservedYear = 1;
+    private bool hasPlantedInCurrentYear;
     private bool initialized;
 
     public IReadOnlyList<SeasonSummaryReport> Reports => reports;
     public SeasonSummaryReport LatestReport => reports.Count > 0 ? reports[reports.Count - 1] : null;
+
+    public bool AreAllCropsHarvested =>
+        hasPlantedInCurrentYear &&
+        FieldManager.Instance != null &&
+        !FieldManager.Instance.HasAnyActiveCrops();
 
     private void Awake()
     {
@@ -50,6 +56,12 @@ public class SeasonSummaryManager : MonoBehaviour
         TimeManager.OnTimeAdvanced -= HandleTimeAdvanced;
     }
 
+    private void Update()
+    {
+        if (!hasPlantedInCurrentYear && FieldManager.Instance != null && FieldManager.Instance.HasAnyActiveCrops())
+            hasPlantedInCurrentYear = true;
+    }
+
     private void HandleTimeAdvanced()
     {
         TimeManager tm = TimeManager.Instance;
@@ -64,40 +76,61 @@ public class SeasonSummaryManager : MonoBehaviour
             return;
         }
 
-        if (tm.CurrentSeason != lastObservedSeason || tm.CurrentYear != lastObservedYear)
+        if (tm.CurrentYear != lastObservedYear)
         {
-            SeasonSummaryReport report = GenerateReportForSeason(lastObservedYear, lastObservedSeason);
-            reports.Add(report);
-            if (reports.Count > maxStoredReports)
-                reports.RemoveAt(0);
-
-            lastObservedSeason = tm.CurrentSeason;
             lastObservedYear = tm.CurrentYear;
+            hasPlantedInCurrentYear = FieldManager.Instance != null && FieldManager.Instance.HasAnyActiveCrops();
+        }
 
-            OnSeasonSummarized?.Invoke(report);
+        if (tm.CurrentSeason != lastObservedSeason)
+        {
+            FarmSeason previousSeason = lastObservedSeason;
+            lastObservedSeason = tm.CurrentSeason;
 
-            if (autoOpenReviewInWinter && tm.CurrentSeason == FarmSeason.Winter)
+            if (tm.CurrentSeason == FarmSeason.Winter && previousSeason != FarmSeason.Winter)
             {
-                SeasonReviewUI ui = FindFirstObjectByType<SeasonReviewUI>(FindObjectsInactive.Include);
-                if (ui != null)
-                    ui.OpenLatestReport();
+                SeasonSummaryReport annualReport = GenerateAnnualReport(tm.CurrentYear, isLivePreview: false);
+                StoreReport(annualReport);
+                OnSeasonSummarized?.Invoke(annualReport);
+
+                if (autoOpenReviewInWinter)
+                {
+                    SeasonReviewUI ui = FindFirstObjectByType<SeasonReviewUI>(FindObjectsInactive.Include);
+                    if (ui != null)
+                        ui.OpenLatestReport();
+                }
             }
         }
+    }
+
+    private void StoreReport(SeasonSummaryReport report)
+    {
+        for (int i = reports.Count - 1; i >= 0; i--)
+        {
+            if (reports[i].year == report.year)
+            {
+                reports[i] = report;
+                return;
+            }
+        }
+
+        reports.Add(report);
+        if (reports.Count > maxStoredReports)
+            reports.RemoveAt(0);
     }
 
     public SeasonSummaryReport GenerateLivePreviewReport()
     {
         TimeManager tm = TimeManager.Instance;
         int year = tm != null ? tm.CurrentYear : 1;
-        FarmSeason season = tm != null ? tm.CurrentSeason : FarmSeason.Spring;
-        return GenerateReportForSeason(year, season, isLivePreview: true);
+        bool isComplete = tm != null && tm.IsOffSeason;
+        return GenerateAnnualReport(year, isLivePreview: !isComplete);
     }
 
-    private SeasonSummaryReport GenerateReportForSeason(int year, FarmSeason season, bool isLivePreview = false)
+    private SeasonSummaryReport GenerateAnnualReport(int year, bool isLivePreview)
     {
         StringBuilder sb = new StringBuilder();
-        string seasonPrefix = season.ToString();
-        string headerSuffix = isLivePreview ? " (In Progress)" : " Summary";
+        string headerSuffix = isLivePreview ? "Growing Season (In Progress)" : "End-of-Season Report";
 
         IReadOnlyList<FieldData> fields = FieldManager.Instance != null ? FieldManager.Instance.Fields : null;
         if (fields == null || fields.Count == 0)
@@ -105,8 +138,8 @@ public class SeasonSummaryManager : MonoBehaviour
             return new SeasonSummaryReport
             {
                 year = year,
-                season = season,
-                title = $"Year {year} — {season}{headerSuffix}",
+                season = FarmSeason.Winter,
+                title = $"Year {year} — {headerSuffix}",
                 formattedReport = "No fields registered."
             };
         }
@@ -128,10 +161,7 @@ public class SeasonSummaryManager : MonoBehaviour
             for (int h = 0; h < field.CropHistory.Count; h++)
             {
                 CropHistoryRecord rec = field.CropHistory[h];
-                bool matchesPeriod = rec.yearNumber == year &&
-                    (isLivePreview || (!string.IsNullOrEmpty(rec.seasonLabel) && rec.seasonLabel.StartsWith(seasonPrefix)));
-
-                if (!matchesPeriod)
+                if (rec.yearNumber != year)
                     continue;
 
                 if (rec.wasHarvested)
@@ -142,7 +172,7 @@ public class SeasonSummaryManager : MonoBehaviour
                     farmFertilizations += rec.fertilizerCount;
                     farmNitrogenApplied += rec.totalNitrogenAppliedKgHa;
 
-                    sb.AppendLine($"• {field.FieldName} ({field.SoilTypeName}) — {rec.cropName}");
+                    sb.AppendLine($"• {field.FieldName} ({field.SoilTypeName}) — {rec.cropName} [{rec.seasonLabel}]");
                     sb.AppendLine($"   Yield: {rec.finalYieldKgHa:F0} kg/ha ({rec.yieldPotentialPercent:F0}% of potential) | Quality: {rec.qualityScorePercent:F0}% [{rec.qualityGrade}]");
                     sb.AppendLine($"   Water & Fertilizer: {rec.irrigationCount}x irrigated (+{rec.totalIrrigationAddedPercent:F0}% moisture), {rec.fertilizerCount}x fertilized (+{rec.totalNitrogenAppliedKgHa:F0} kg/ha N, +{rec.totalPhosphorusAppliedMgKg:F0} P, +{rec.totalPotassiumAppliedMgKg:F0} K)");
                     sb.AppendLine($"   Soil Changes: ΔN {rec.nitrogenDeltaKgHa:+0;-0;0} kg/ha | ΔP {rec.phosphorusDeltaMgKg:+0;-0;0} | ΔK {rec.potassiumDeltaMgKg:+0;-0;0} | ΔMoisture {rec.moistureDeltaPercent:+0;-0;0}%");
@@ -153,16 +183,16 @@ public class SeasonSummaryManager : MonoBehaviour
                 }
                 else
                 {
-                    sb.AppendLine($"• {field.FieldName} — {rec.cropName} (Cleared before harvest: {string.Join("; ", rec.stressEvents)})");
+                    sb.AppendLine($"• {field.FieldName} — {rec.cropName} (Ended unharvested: {string.Join("; ", rec.stressEvents)})");
                 }
             }
         }
 
         if (totalHarvests == 0)
-            sb.AppendLine("• No crops harvested during this period.");
+            sb.AppendLine("• No crops harvested during this growing year.");
 
         sb.AppendLine();
-        sb.AppendLine("=== FIELD STATUS & ONGOING CROPS ===");
+        sb.AppendLine("=== CURRENT FIELD & SOIL CARRYOVER STATE ===");
 
         for (int i = 0; i < fields.Count; i++)
         {
@@ -173,13 +203,19 @@ public class SeasonSummaryManager : MonoBehaviour
         sb.AppendLine();
         sb.AppendLine("=== FARM-WIDE TOTALS (NON-FINANCIAL) ===");
         sb.AppendLine($"• Harvested Plots: {totalHarvests} | Combined Harvested Yield: {farmTotalYieldKgHa:F0} kg/ha");
-        sb.AppendLine($"• Completed-Cycle Inputs: {farmIrrigations} irrigations | {farmFertilizations} fertilizer applications ({farmNitrogenApplied:F0} kg/ha N applied)");
+        sb.AppendLine($"• Season Inputs: {farmIrrigations} irrigations | {farmFertilizations} fertilizer applications ({farmNitrogenApplied:F0} kg/ha N applied)");
+
+        if (!isLivePreview)
+        {
+            sb.AppendLine();
+            sb.AppendLine("Off-Season Ready: Soil conditions and crop rotation history are preserved. Click 'Start Next Spring' (or press Enter) when ready.");
+        }
 
         return new SeasonSummaryReport
         {
             year = year,
-            season = season,
-            title = $"Year {year} — {season}{headerSuffix}",
+            season = FarmSeason.Winter,
+            title = $"Year {year} — {headerSuffix}",
             formattedReport = sb.ToString()
         };
     }
