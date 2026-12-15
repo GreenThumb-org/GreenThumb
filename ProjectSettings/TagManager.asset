@@ -6,6 +6,7 @@ TagManager:
   tags:
   - HotBarSlot
   - RainSystem
+  - Sun
   layers:
   - Default
   - TransparentFX
