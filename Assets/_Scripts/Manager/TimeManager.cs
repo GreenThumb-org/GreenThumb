@@ -125,6 +125,7 @@ public class TimeManager : MonoBehaviour
 
     public void AdvancePlayableHours(int playableHours)
     {
+        DayNightVisualizer.Instance.ProgressSun();
         if (playableHours <= 0 || WeatherDataManager.Instance == null || WeatherDataManager.Instance.WeatherDataPoints == null)
             return;
 
