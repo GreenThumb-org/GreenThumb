@@ -4,6 +4,7 @@ using UnityEngine.UI;
 
 public class TabletManager : MonoBehaviour
 {
+    public static TabletManager Instance { get; private set; }
     public static Action<bool> OnTabletToggled;
 
     [SerializeField] private GameObject tabletPanel;
@@ -14,6 +15,13 @@ public class TabletManager : MonoBehaviour
 
     private void Awake()
     {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        Instance = this;
         closeButton.onClick.AddListener(CloseTablet);
     }
 
@@ -63,6 +71,9 @@ public class TabletManager : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (Instance == this)
+            Instance = null;
+
         closeButton.onClick.RemoveListener(CloseTablet);
     }
 

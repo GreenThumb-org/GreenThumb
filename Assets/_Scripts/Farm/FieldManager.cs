@@ -73,6 +73,26 @@ public class FieldManager : MonoBehaviour
             field.ChangeSoilType(profile);
     }
 
+    public bool HasAnyActiveCrops()
+    {
+        for (int i = 0; i < fields.Count; i++)
+        {
+            if (fields[i] != null && fields[i].HasActiveCrop)
+                return true;
+        }
+
+        return false;
+    }
+
+    public void PrepareFieldsForNewSpring()
+    {
+        for (int i = 0; i < fields.Count; i++)
+        {
+            if (fields[i] != null)
+                fields[i].ApplyWinterOffSeasonTransition();
+        }
+    }
+
     public void UnregisterField(FieldData field)
     {
         if (field != null)
