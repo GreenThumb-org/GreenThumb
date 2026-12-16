@@ -88,6 +88,14 @@ public class CropSO : ScriptableObject
     [Tooltip("Quality % lost per hour once growth exceeds Max Optimal Maturity (0 = holds well in field).")]
     [Min(0f)][SerializeField] private float overripeQualityLossPerHour = 0.35f;
 
+    [Header("Soil pH & Compaction Tolerance")]
+    [SerializeField] private Vector2 optimalPHRange = new Vector2(6.0f, 7.2f);
+    [Tooltip("Bulk density (g/cm³) above which root penetration and aeration become restricted.")]
+    [Range(1.30f, 1.80f)][SerializeField] private float maxTolerableCompactionGCm3 = 1.55f;
+
+    public Vector2 OptimalPHRange => optimalPHRange;
+    public float MaxTolerableCompactionGCm3 => maxTolerableCompactionGCm3;
+
     public CropFamily Family => cropFamily;
     public float RepeatSameCropPestRiskPerHour => repeatSameCropPestRiskPerHour;
     public float RepeatSameFamilyPestRiskPerHour => repeatSameFamilyPestRiskPerHour;

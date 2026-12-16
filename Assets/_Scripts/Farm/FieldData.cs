@@ -26,7 +26,6 @@ public class FieldData : MonoBehaviour, IInteractable
 
     [Header("Soil & Status")]
     [SerializeField] private float soilMoisturePercent = 45f;
-    [SerializeField] private float soilPH = 6.5f;
     [SerializeField] private float organicMatterPercent = 3.0f;
     [SerializeField] private float nitrogenLevelKgHa = 120f;
     [SerializeField] private float phosphorusLevelKgHa = 45f;
@@ -60,8 +59,8 @@ public class FieldData : MonoBehaviour, IInteractable
     [Header("Soil Chemistry & Structure")]
     [SerializeField] private float phosphorusMgKg = 30f;
     [SerializeField] private float potassiumMgKg = 140f;
-    [SerializeField] private float pHValue = 6.8f;
-    [SerializeField] private float compactionGCm3 = 1.35f;
+    [Range(4.0f, 9.0f)][SerializeField] private float pHValue = 6.8f;
+    [Range(1.0f, 1.9f)][SerializeField] private float compactionGCm3 = 1.35f;
 
     [Header("Weed Management")]
     [Range(0f, 100f)][SerializeField] private float weedPressurePercent = 15f;
@@ -75,6 +74,7 @@ public class FieldData : MonoBehaviour, IInteractable
     [Header("Crop Development & Yield")]
     [Tooltip("Minimum simulation hours accumulated before running crop growth, stress, and weed updates.")]
     [Min(1f)][SerializeField] private float cropDevelopmentIntervalHours = 3f;
+
 
     private float pendingDevHours;
     private float weightedTempSum;
@@ -125,9 +125,11 @@ public class FieldData : MonoBehaviour, IInteractable
 
     public float Phosphorus => phosphorusMgKg;
     public float Potassium => potassiumMgKg;
-    public float PHValue => pHValue;
+    public float SoilPH => pHValue;
     public float OrganicMatter => organicMatterPercent;
     public float Compaction => compactionGCm3;
+    public float SoilAerationPercent => GetSoilAerationPercent();
+
 
     private CropSO activeCrop;
     private float growthProgressPercent;
@@ -148,7 +150,6 @@ public class FieldData : MonoBehaviour, IInteractable
     public string GrowthStage => GetGrowthStageLabel();
     public float GrowthProgress => growthProgressPercent;
     public float SoilMoisture => soilMoisturePercent;
-    public float SoilPH => soilPH;
     public float OrganicMatterPercent => organicMatterPercent;
     public float NitrogenLevel => nitrogenLevelKgHa;
     public float PhosphorusLevel => phosphorusLevelKgHa;
@@ -201,6 +202,7 @@ public class FieldData : MonoBehaviour, IInteractable
 
         isPrepared = true;
         weedPressurePercent = 0f;
+        compactionGCm3 = Mathf.Max(1.15f, compactionGCm3 - 0.15f);
         ClearAllWeedPatches();
         UpdateGroundVisual();
         return true;
@@ -392,6 +394,14 @@ public class FieldData : MonoBehaviour, IInteractable
         weightedHumiditySum += weather.humidity * hoursElapsed;
         accumulatedPrecipMm += Mathf.Max(0f, weather.precipitation);
 
+        float pressureFactor = soilType != null ? soilType.pressureFactor : 0.02f;
+        float regenRate = soilType != null ? soilType.compactionRegenerationRate : 0.0002f;
+
+        if (weather.precipitation > 2f)
+            compactionGCm3 = Mathf.Clamp(compactionGCm3 + (pressureFactor * 0.05f * weather.precipitation * hoursElapsed), 1.0f, 1.85f);
+        else
+            compactionGCm3 = Mathf.Clamp(compactionGCm3 - (regenRate * hoursElapsed), 1.0f, 1.85f);
+
         if (pendingDevHours < cropDevelopmentIntervalHours)
             return;
 
@@ -467,14 +477,18 @@ public class FieldData : MonoBehaviour, IInteractable
         else if (avgTempC > activeCrop.OptimalTempRangeC.y)
             tempEfficiency = Mathf.Lerp(1f, 0.50f, Mathf.InverseLerp(activeCrop.OptimalTempRangeC.y, activeCrop.HeatStressTempC + 5f, avgTempC));
 
-        // Nutrient & moisture development modifiers
-        float nitrogenRatio = activeCrop.RequiredNitrogenKgHa > 0f ? Mathf.Clamp01(nitrogenLevelKgHa / (activeCrop.RequiredNitrogenKgHa * 0.5f)) : 1f;
+        // Nutrient, root compaction & moisture development modifiers
+        float nutrientAvailability = GetNutrientAvailabilityMultiplier();
+        float effectiveNitrogenKgHa = nitrogenLevelKgHa * nutrientAvailability;
+        float nitrogenRatio = activeCrop.RequiredNitrogenKgHa > 0f ? Mathf.Clamp01(effectiveNitrogenKgHa / (activeCrop.RequiredNitrogenKgHa * 0.5f)) : 1f;
+
         float nutrientGrowthFactor = Mathf.Lerp(0.55f, 1f, nitrogenRatio);
+        float rootGrowthFactor = GetCompactionRootGrowthMultiplier();
         float stressGrowthFactor = healthPercent <= 0f ? 0f : Mathf.Lerp(0.35f, 1f, healthPercent / 100f);
         float weedGrowthPenalty = Mathf.Lerp(1f, 0.60f, weedCompetitionRatio);
 
         float gddEarned = Mathf.Max(0f, avgTempC - activeCrop.BaseTempC) * (intervalHours / 24f);
-        float growthStep = (gddEarned / activeCrop.RequiredGDD) * 100f * tempEfficiency * nutrientGrowthFactor * stressGrowthFactor * weedGrowthPenalty;
+        float growthStep = (gddEarned / activeCrop.RequiredGDD) * 100f * tempEfficiency * nutrientGrowthFactor * rootGrowthFactor * stressGrowthFactor * weedGrowthPenalty;
         growthProgressPercent = Mathf.Clamp(growthProgressPercent + growthStep, 0f, 150f);
 
         if (growthProgressPercent > activeCrop.MaxOptimalMaturityPercent && activeCrop.OverripeQualityLossPerHour > 0f)
@@ -511,7 +525,11 @@ public class FieldData : MonoBehaviour, IInteractable
             return;
         }
 
-        bool isStressed = currentTempC > activeCrop.HeatStressTempC || soilMoisturePercent < activeCrop.OptimalMoistureRange.x || soilMoisturePercent > activeCrop.OptimalMoistureRange.y || nitrogenLevelKgHa < activeCrop.RequiredNitrogenKgHa * 0.25f || weedPressurePercent > 70f;
+        float effectiveNitrogen = nitrogenLevelKgHa * GetNutrientAvailabilityMultiplier();
+        bool poorAeration = GetSoilAerationPercent() < 25f;
+        bool pHLockout = GetNutrientAvailabilityMultiplier() < 0.65f;
+
+        bool isStressed = currentTempC > activeCrop.HeatStressTempC || soilMoisturePercent < activeCrop.OptimalMoistureRange.x || soilMoisturePercent > activeCrop.OptimalMoistureRange.y || effectiveNitrogen < activeCrop.RequiredNitrogenKgHa * 0.25f || weedPressurePercent > 70f || poorAeration || pHLockout;
 
         if (isStressed)
             healthPercent = Mathf.Clamp(healthPercent - (activeCrop.StressHealthPenaltyPerHour * hoursElapsed), 0f, 100f);
@@ -732,13 +750,21 @@ public class FieldData : MonoBehaviour, IInteractable
             fieldCapacity = soilType.fieldCapacityPercent;
             drainageRatePerHour = soilType.drainageRatePerHour;
             evapMultiplier = soilType.evaporationMultiplier;
-            return;
+        }
+        else
+        {
+            intakeFactor = 0.85f;
+            fieldCapacity = 65f;
+            drainageRatePerHour = 2.5f;
+            evapMultiplier = 1.00f;
         }
 
-        intakeFactor = 0.85f;
-        fieldCapacity = 65f;
-        drainageRatePerHour = 2.5f;
-        evapMultiplier = 1.00f;
+        if (compactionGCm3 > 1.40f)
+        {
+            float severity = Mathf.Clamp01((compactionGCm3 - 1.40f) / 0.40f);
+            intakeFactor *= Mathf.Lerp(1f, 0.45f, severity);
+            drainageRatePerHour *= Mathf.Lerp(1f, 0.35f, severity);
+        }
     }
 
     public void Interact(InteractionContext context)
@@ -860,6 +886,10 @@ public class FieldData : MonoBehaviour, IInteractable
 
         if (GetMaturityStatus() == HarvestWindowStatus.Overripe)
             symptoms.Add("Senescing golden-brown foliage and brittle seed pods/heads");
+
+        List<string> soilWarnings = GetSoilConditionWarnings();
+        for (int i = 0; i < soilWarnings.Count; i++)
+            symptoms.Add(soilWarnings[i]);
 
         return symptoms;
     }
@@ -1131,9 +1161,17 @@ public class FieldData : MonoBehaviour, IInteractable
             mainFactors.Add($"Cool growing temperatures ({coldStressHours:F0}h below optimal)");
 
         float nitrogenExposurePenalty = Mathf.Clamp01(nitrogenDeficitHours / safeSeasonHours) * 0.25f;
-        float currentNitrogenFactor = activeCrop.RequiredNitrogenKgHa > 0f ? Mathf.Lerp(0.75f, 1.05f, Mathf.Clamp01(nitrogenLevelKgHa / activeCrop.RequiredNitrogenKgHa)) : 1f;
+        float nutrientAvailability = GetNutrientAvailabilityMultiplier();
+        float effectiveNitrogen = nitrogenLevelKgHa * nutrientAvailability;
+        float currentNitrogenFactor = activeCrop.RequiredNitrogenKgHa > 0f ? Mathf.Lerp(0.75f, 1.05f, Mathf.Clamp01(effectiveNitrogen / activeCrop.RequiredNitrogenKgHa)) : 1f;
         float soilMult = IsSoilPreferredForActiveCrop() ? 1f : activeCrop.NonPreferredSoilYieldMultiplier;
-        float nutrientAndSoilMult = Mathf.Clamp((currentNitrogenFactor - nitrogenExposurePenalty) * soilMult, 0.45f, 1.08f);
+        float rootCompactionMult = GetCompactionRootGrowthMultiplier();
+        float nutrientAndSoilMult = Mathf.Clamp((currentNitrogenFactor - nitrogenExposurePenalty) * soilMult * rootCompactionMult, 0.40f, 1.08f);
+
+        if (nutrientAvailability < 0.90f)
+            mainFactors.Add($"Soil pH {pHValue:F1} reduced nutrient availability to {nutrientAvailability * 100f:F0}%");
+        if (rootCompactionMult < 0.95f)
+            mainFactors.Add($"Root restriction from soil compaction ({compactionGCm3:F2} g/cm³)");
 
         if (nitrogenDeficitHours / safeSeasonHours >= 0.15f || nitrogenLevelKgHa < activeCrop.RequiredNitrogenKgHa * 0.35f)
             mainFactors.Add($"Nitrogen limitation ({nitrogenLevelKgHa:F0} kg/ha remaining)");
@@ -1451,6 +1489,10 @@ public class FieldData : MonoBehaviour, IInteractable
         if (events.Count == 0)
             events.Add("No major abiotic or biotic stress events; steady GDD development throughout cycle");
 
+        List<string> soilWarnings = GetSoilConditionWarnings();
+        for (int i = 0; i < soilWarnings.Count; i++)
+            events.Add(soilWarnings[i]);
+
         return events;
     }
 
@@ -1464,6 +1506,65 @@ public class FieldData : MonoBehaviour, IInteractable
         List<string> activeStress = BuildSeasonStressExplanations();
 
         return $"{fieldName} ({SoilTypeName}): {activeCrop.CropName} [{GrowthStage}, {GrowthProgress:F0}%]\n" + $"   Projected: {estYield:F0} kg/ha ({estPct:F0}%) | Est. Quality: {estQual:F0}% [{estGrade}]\n" + $"   Inputs: {seasonIrrigationCount}x Water (+{seasonIrrigationAdded:F0}%), {seasonFertilizerCount}x Fertilizer (+{seasonNitrogenApplied:F0} N)\n" + $"   Soil Shift: ?N {(nitrogenLevelKgHa - startSeasonNitrogenKgHa):+0;-0;0} kg/ha, ?Moisture {(soilMoisturePercent - startSeasonMoisturePercent):+0;-0;0}%\n" + $"   Pests: {BuildPestDiseaseSummary()}\n" + $"   Stress Impact: {string.Join("; ", activeStress)}";
+    }
+
+    public float GetNutrientAvailabilityMultiplier()
+    {
+        Vector2 targetRange = HasActiveCrop ? activeCrop.OptimalPHRange : new Vector2(6.0f, 7.2f);
+
+        if (pHValue >= targetRange.x && pHValue <= targetRange.y)
+            return 1f;
+
+        float deviation = pHValue < targetRange.x ? (targetRange.x - pHValue) : (pHValue - targetRange.y);
+        return Mathf.Clamp(1f - (deviation * 0.32f), 0.30f, 1f);
+    }
+
+    public float GetCompactionRootGrowthMultiplier()
+    {
+        float threshold = HasActiveCrop ? activeCrop.MaxTolerableCompactionGCm3 : 1.55f;
+        if (compactionGCm3 <= threshold)
+            return 1f;
+
+        float excess = compactionGCm3 - threshold;
+        return Mathf.Clamp(1f - (excess * 1.8f), 0.40f, 1f);
+    }
+
+    public float GetSoilAerationPercent()
+    {
+        float densityPenalty = Mathf.Max(0f, compactionGCm3 - 1.0f) * 55f;
+        float moisturePenalty = soilMoisturePercent * 0.45f;
+        return Mathf.Clamp(100f - densityPenalty - moisturePenalty, 0f, 100f);
+    }
+
+    public List<string> GetSoilConditionWarnings()
+    {
+        List<string> warnings = new List<string>();
+        float availability = GetNutrientAvailabilityMultiplier();
+        Vector2 targetPH = HasActiveCrop ? activeCrop.OptimalPHRange : new Vector2(6.0f, 7.2f);
+
+        if (availability < 0.95f)
+        {
+            string acidityLabel = pHValue < targetPH.x ? "Acidic" : "Alkaline";
+            warnings.Add($"{acidityLabel} soil (pH {pHValue:F1}, optimal {targetPH.x:F1}–{targetPH.y:F1}) limiting nutrient availability ({availability * 100f:F0}%)");
+        }
+
+        float maxCompaction = HasActiveCrop ? activeCrop.MaxTolerableCompactionGCm3 : 1.55f;
+        if (compactionGCm3 > maxCompaction)
+        {
+            warnings.Add($"High compaction ({compactionGCm3:F2} g/cm³ > {maxCompaction:F2}) restricting root growth & drainage (till with Spade between cycles)");
+        }
+        else if (compactionGCm3 > 1.45f)
+        {
+            warnings.Add($"Moderate compaction ({compactionGCm3:F2} g/cm³) slowing water infiltration");
+        }
+
+        float aeration = GetSoilAerationPercent();
+        if (aeration < 25f)
+        {
+            warnings.Add($"Low root aeration ({aeration:F0}%) from compacted/wet soil");
+        }
+
+        return warnings;
     }
 
     private void OnEnable()
@@ -1485,11 +1586,11 @@ public class FieldData : MonoBehaviour, IInteractable
             return;
 
         soilMoisturePercent = soilType.startingMoisturePercent;
-        soilPH = soilType.startingPH;
         organicMatterPercent = soilType.startingOrganicMatterPercent;
         nitrogenLevelKgHa = soilType.startingNitrogenKgHa;
         phosphorusLevelKgHa = soilType.startingPhosphorusKgHa;
         potassiumLevelKgHa = soilType.startingPotassiumKgHa;
+        pHValue = soilType.startingPH;
 
         if (soilType.unpreparedMaterial != null)
             unpreparedMaterial = soilType.unpreparedMaterial;

@@ -128,7 +128,7 @@ public class FieldDashboardManager : MonoBehaviour
                 cropRequirementsText.text = "Select a seed packet at the seed rack to view crop requirements.";
         }
 
-        soilStatsText.text = $"Soil: {activeField.SoilTypeName}\nMoisture: {activeField.SoilMoisture:F1}%\nNitrogen: {activeField.NitrogenLevel:F0} kg/ha";
+        soilStatsText.text = $"Texture: {activeField.SoilTypeName}\n" + $"Moisture: {activeField.SoilMoisture:F1}% | Aeration: {activeField.SoilAerationPercent:F0}%\n" + $"NPK: N {activeField.NitrogenLevel:F0} kg/ha | P {activeField.Phosphorus:F0} | K {activeField.Potassium:F0}\n" + $"pH: {activeField.SoilPH:F1} (Nutrient Avail: {activeField.GetNutrientAvailabilityMultiplier() * 100f:F0}%)\n" + $"Compaction: {activeField.Compaction:F2} g/cm³";
 
         WeatherDataPoint currentWeather = WeatherDataManager.Instance != null ? WeatherDataManager.Instance.CurrentDataPoint : null;
 
@@ -146,6 +146,8 @@ public class FieldDashboardManager : MonoBehaviour
 
         if (activeField.PestRisk > 30f)
             warnings.Add($"Pest Risk High ({activeField.PestRisk:F0}%)");
+
+        warnings.AddRange(activeField.GetSoilConditionWarnings());
 
         if (warnings.Count > 0)
         {
@@ -173,7 +175,7 @@ public class FieldDashboardManager : MonoBehaviour
             if (rec.wasHarvested)
             {
                 string qualitySummary = (rec.qualityFactors != null && rec.qualityFactors.Count > 0) ? string.Join(", ", rec.qualityFactors) : "No factors recorded";
-                entries.Add( $"{rec.seasonLabel}: {rec.cropName} — {rec.finalYieldKgHa:F0} kg/ha ({rec.yieldPotentialPercent:F0}%) | " + $"Quality: {rec.qualityScorePercent:F0}% [{rec.qualityGrade}]\n" + $"   Yield Factors: {yieldSummary}\n" + $"   Quality Factors: {qualitySummary}" );
+                entries.Add($"{rec.seasonLabel}: {rec.cropName} — {rec.finalYieldKgHa:F0} kg/ha ({rec.yieldPotentialPercent:F0}%) | " + $"Quality: {rec.qualityScorePercent:F0}% [{rec.qualityGrade}]\n" + $"   Yield Factors: {yieldSummary}\n" + $"   Quality Factors: {qualitySummary}");
             }
             else
                 entries.Add($"{rec.seasonLabel}: {rec.cropName} (Cleared — {yieldSummary})");

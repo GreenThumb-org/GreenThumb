@@ -8,7 +8,7 @@ public class FarmRestTarget : MonoBehaviour, IInteractable
 
     public bool CanInteract(HotbarItemSO equippedItem) => TimeManager.Instance != null;
 
-    public float GetInteractionDuration(HotbarItemSO equippedItem) => 0f;
+    public float GetInteractionDuration(HotbarItemSO equippedItem) => 0.769f;
 
     public string GetPrompt(HotbarItemSO equippedItem)
     {

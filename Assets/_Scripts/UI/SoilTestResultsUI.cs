@@ -60,7 +60,7 @@ public class SoilTestResultsUI : MonoBehaviour
             physicalPropertiesText.text = $"Texture: {field.SoilTypeName}\n" + $"Moisture: {field.SoilMoisture:F1}%\n" + $"Organic Matter: {field.OrganicMatter:F2}%\n" + $"Compaction: {field.Compaction:F2} g/cm³";
 
         if (chemicalPropertiesText != null)
-            chemicalPropertiesText.text = $"pH: {field.PHValue:F2}\n" + $"Nitrogen (N): {field.NitrogenLevel:F1} kg/ha\n" + $"Phosphorus (P): {field.Phosphorus:F1} mg/kg\n" + $"Potassium (K): {field.Potassium:F1} mg/kg";
+            chemicalPropertiesText.text = $"pH: {field.SoilPH:F2}\n" + $"Nitrogen (N): {field.NitrogenLevel:F1} kg/ha\n" + $"Phosphorus (P): {field.Phosphorus:F1} mg/kg\n" + $"Potassium (K): {field.Potassium:F1} mg/kg";
 
         reportPanel.SetActive(true);
         Cursor.lockState = CursorLockMode.None;
